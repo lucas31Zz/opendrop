@@ -67,11 +67,14 @@ server running on your machine, nothing goes over the internet.
 - **Light or dark**: one theme switch in *Settings* covers the desktop
   window, the dialogs and the phone page; the web interface follows it and
   keeps its own ☀/☾ button for this device
-- **Liquid Glass**: translucent layers, tinted blurs and accent
-  gradients over a slow aurora, dark by default with a full light theme;
-  tab indicators spring, cards settle in, and every animation switches
-  off when the OS asks for reduced motion (touch devices skip the
-  background work entirely)
+- **Warm-minimal desktop app**: cream and terracotta palette in light
+  and dark, serif titles, soft cards and settle/slide motion; the layout
+  adapts from the compact window up to full screen
+- **Liquid Glass web interface**: translucent layers, tinted blurs and
+  accent gradients over a slow aurora, dark by default with a full light
+  theme; tab indicators spring, cards settle in, and every animation
+  switches off when the OS asks for reduced motion (touch devices skip
+  the background work entirely)
 
 ---
 
@@ -80,7 +83,8 @@ server running on your machine, nothing goes over the internet.
 ### Desktop app
 
 The main window: QR code, server address, session code, receive quota,
-folders, and the Start/Stop/Settings buttons along the bottom.
+folders, the Start/Stop server action at the bottom of the server sheet,
+and Settings in the header.
 
 ![Desktop app - dark](docs/screenshots/desktop.png)
 
@@ -88,18 +92,19 @@ The same window in the light theme (*Settings > Appearance*):
 
 ![Desktop app - light](docs/screenshots/desktop-light.png)
 
-The left column scrolls; here it is from top to bottom (QR code, address,
-session code, token refresh, folders, quota):
+The server sheet (left column) on its own, top to bottom (QR code,
+address, session code, token refresh, folders, quota, Start/Stop action):
 
-![Desktop app - scrollable column](docs/screenshots/desktop-scroll.png)
+![Desktop app - server column](docs/screenshots/desktop-scroll.png)
 
 ### Settings
 
 Configure folders, port, storage quota, token rotation, appearance
-(light/dark) and language. A sidebar lists the six tabs (General,
-Storage, Security, Network, Appearance, Updates) and only the selected
-page is shown, so the window keeps a fixed size; pages taller than the
-window scroll on their own:
+(light/dark) and language. A sidebar lists the seven tabs (General,
+Storage, Security, Network, Devices, Appearance, Updates) and only the
+selected page is shown. The dialog grows with the window and keeps its
+Save action pinned in the footer; pages taller than the dialog scroll on
+their own:
 
 | Dark | Light |
 |---|---|
@@ -273,13 +278,14 @@ or portable archive).
 
 The app starts the server on its own: the status card flips to **Server
 running**, the address shows up, and the QR code and session code are
-generated. Buttons along the bottom:
+generated. The server sheet's bottom action starts or stops the engine,
+and the gear in the header opens Settings:
 
-- **Start server / Stop server**
-- **Settings** (folders, port, quota, new token on start, language
-  English/French, theme light/dark): once saved, the server restarts
-  itself with the new config; the language and theme switches apply
-  immediately
+- **Start server / Stop server** (bottom of the server sheet)
+- **Settings** (gear in the header: folders, port, quota, new token on
+  start, language English/French, theme light/dark): once saved, the
+  server restarts itself with the new config; the language and theme
+  switches apply immediately
 
 ### 2. Server only (no desktop UI)
 

@@ -17,6 +17,18 @@ import {
   type T,
 } from "../strings";
 import Combo from "./Combo";
+import {
+  Check,
+  FolderOpen,
+  HardDrive,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Smartphone,
+  Wifi,
+  X,
+} from "lucide-react";
 import { type UpdateCheckR, type UpdatePhase, updatePct } from "../update";
 
 export type SettingsConfig = {
@@ -53,6 +65,16 @@ const TABS = [
   "updates",
 ] as const;
 type TabId = (typeof TABS)[number];
+
+const TAB_ICONS = {
+  general: SlidersHorizontal,
+  storage: HardDrive,
+  security: ShieldCheck,
+  network: Wifi,
+  devices: Smartphone,
+  appearance: Palette,
+  updates: RefreshCw,
+} as const satisfies Record<TabId, typeof SlidersHorizontal>;
 
 // Literal keys instead of a template-literal cast: the T function only
 // accepts keys that exist in BOTH string tables.
@@ -469,56 +491,62 @@ export function Settings({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center"
-      style={{ background: "rgb(0 0 0 / 0.45)" }}
+      className="settings-backdrop"
       onClick={onClose}
       role="presentation"
     >
-      {/* The window itself: same aurora and glass as the main one.
+      {/* The sheet itself: warm surface, serif title, tab list + page.
           The id is how the screenshot tool recognises that the pane is
           open: pre-1.0 this was a second native window, now Settings is
           an overlay inside the single Tauri window. */}
       <div
         id="SettingsPane"
-        className="settings-window settle relative"
+        className="settings-window"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
+        aria-label={t("Settings.Header")}
       >
-        <div className="aurora aurora-1" />
-        <div className="aurora aurora-2" />
-        <div className="aurora aurora-3" />
-
         <div className="settings-grid relative z-10">
-          {/* Header: the "?" glyph and the title, as in the XAML. */}
-          <div className="mb-5 flex items-center">
-            <span className="mr-2 text-lg accent-text">?</span>
-            <span className="text-base font-semibold text-text-title">
-              {t("Settings.Header")}
-            </span>
+          {/* Header: serif title and the close button. */}
+          <div className="settings-head">
+            <h2 className="panel-title">{t("Settings.Header")}</h2>
+            <button
+              type="button"
+              className="btn-icon"
+              title={t("Win.Close")}
+              aria-label={t("Win.Close")}
+              onClick={onClose}
+            >
+              <X size={18} strokeWidth={1.7} aria-hidden />
+            </button>
           </div>
 
           {/* Content: tab list on the left, one visible page on the right. */}
           <div className="min-h-0 flex-1 overflow-hidden">
             <div className="settings-content flex min-h-0">
-              <div className="relative mr-3.5">
+              <div className="relative mr-4 shrink-0">
                 {/* The highlight that springs from tab to tab. */}
                 <div
                   className="tab-pill absolute left-0 right-0"
                   style={{ top: pill.top, height: pill.height }}
                 />
                 <div className="relative flex flex-col">
-                  {TABS.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      ref={tab === id ? activeRef : undefined}
-                      className={`tab ${tab === id ? "active" : ""}`}
-                      onClick={() => setTab(id)}
-                    >
-                      {tabLabel(id)}
-                    </button>
-                  ))}
+                  {TABS.map((id) => {
+                    const Icon = TAB_ICONS[id];
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        ref={tab === id ? activeRef : undefined}
+                        className={`tab ${tab === id ? "active" : ""}`}
+                        onClick={() => setTab(id)}
+                      >
+                        <Icon size={15} strokeWidth={1.7} aria-hidden />
+                        {tabLabel(id)}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -526,7 +554,7 @@ export function Settings({
                   and a generous bottom pad so the content scrolls cleanly and
                   never crowds the Save pill. */}
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="px-1 pt-1 pb-8">
+                <div className="settings-page">
                 {/* ------------------------------------------------ General */}
                 {tab === "general" ? (
                   <div className="settle-450">
@@ -550,9 +578,11 @@ export function Settings({
                         <button
                           type="button"
                           className="browse ml-2"
+                          title={t("Btn.Browse")}
+                          aria-label={t("Btn.Browse")}
                           onClick={() => void browse("download")}
                         >
-                          ...
+                          <FolderOpen size={14} strokeWidth={1.8} aria-hidden />
                         </button>
                       </div>
                     </div>
@@ -568,9 +598,11 @@ export function Settings({
                         <button
                           type="button"
                           className="browse ml-2"
+                          title={t("Btn.Browse")}
+                          aria-label={t("Btn.Browse")}
                           onClick={() => void browse("share")}
                         >
-                          ...
+                          <FolderOpen size={14} strokeWidth={1.8} aria-hidden />
                         </button>
                       </div>
                     </div>
@@ -672,7 +704,7 @@ export function Settings({
                             alt={t("Devices.PourParrainer")}
                             width={160}
                             height={160}
-                            className="mx-auto my-1 mb-2 block h-40 w-40"
+                            className="device-qr"
                           />
                         ) : null}
                         <p
@@ -827,15 +859,18 @@ export function Settings({
             </div>
           </div>
 
-          {/* Save: the accent glass pill. No top margin — the XAML Grid
-              gives it its own Auto row. */}
-          <button
-            type="button"
-            className={`save ${saved ? "saved" : ""}`}
-            onClick={() => void save()}
-          >
-            {saved ? t("Btn.Saved") : t("Btn.Save")}
-          </button>
+          {/* Footer action bar: the save pill stays pinned right while
+              each tab scrolls independently above it. */}
+          <div className="settings-foot">
+            <button
+              type="button"
+              className={`save ${saved ? "saved" : ""}`}
+              onClick={() => void save()}
+            >
+              {saved ? <Check size={15} strokeWidth={2} aria-hidden /> : null}
+              {saved ? t("Btn.Saved") : t("Btn.Save")}
+            </button>
+          </div>
         </div>
       </div>
     </div>

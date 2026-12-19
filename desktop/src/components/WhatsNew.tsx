@@ -40,16 +40,14 @@ export function WhatsNew({ lang, version }: { lang: Lang; version: string }) {
         aria-modal="true"
         aria-label={WHATSNEW_TITLE[lang]}
       >
-        <h2 className="text-[14px] font-semibold text-text-title">
-          {WHATSNEW_TITLE[lang]}
-        </h2>
-        <div className="mt-3 space-y-2 text-[12px] leading-snug text-text-secondary">
+        <h2 className="dialog-title">{WHATSNEW_TITLE[lang]}</h2>
+        <div className="dialog-body space-y-2 text-[12.5px] leading-relaxed">
           {WHATSNEW[lang].map((p, i) => (
             <p key={i}>{p}</p>
           ))}
         </div>
         <div className="mt-4 flex justify-end">
-          <button type="button" id="BtnWhatsNewDismiss" className="dialog-btn success" onClick={dismiss}>
+          <button type="button" id="BtnWhatsNewDismiss" className="dialog-btn accent" onClick={dismiss}>
             {WHATSNEW_ACTION[lang]}
           </button>
         </div>

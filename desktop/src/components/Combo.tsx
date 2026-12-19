@@ -35,9 +35,25 @@ export default function Combo({ value, options, onChange, className }: Props) {
     const el = wrapRef.current;
     if (el) {
       const r = el.getBoundingClientRect();
-      // Flip upward when the combo sits near the bottom of a scroll
-      // area, but only if there is room above it.
-      setUp(from === "up" || (window.innerHeight - r.bottom < 190 && r.top > 190));
+      // Flip upward when the menu would overlap the bottom of the
+      // nearest clipping scroll area (e.g. the server sheet above the
+      // floating capsule) - or the viewport - provided there is room
+      // above it. Looking at the scroll container, not just the
+      // window, keeps the list from being cut off mid-option.
+      let top = 0;
+      let bottom = window.innerHeight;
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowY !== "visible") {
+          const pr = p.getBoundingClientRect();
+          top = Math.max(top, pr.top);
+          bottom = Math.min(bottom, pr.bottom);
+          break;
+        }
+      }
+      const roomBelow = bottom - r.bottom;
+      const roomAbove = r.top - top;
+      setUp(from === "up" || (roomBelow < 190 && roomAbove > 190));
     }
     setActive(value);
     setOpen(true);

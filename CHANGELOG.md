@@ -5,6 +5,35 @@ All notable changes to this project are documented in this file.
 Format adapted from [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.0.11] - 2026-12-19
+
+### Changed
+
+- **Desktop app redesigned in a "warm minimal" style**: both themes now
+  use the cream/terracotta palette, serif titles, softer cards and
+  spring/settle motion across the header, server sheet, shared-files
+  panel, dialogs and settings.
+- **Adaptive full-screen layout**: the main grid widens in steps from
+  the compact 460px column to a fluid layout on large displays; the
+  server sheet fills its column, QR code and type scale up, and the
+  shared-files actions fold onto one row. The settings dialog grows
+  with the window (up to 920x780) with a scrolling page and a pinned
+  footer.
+- **Controls relocated**: Settings is now a header icon beside the
+  theme, Discord and window controls; Start/Stop server is the primary
+  full-width action at the bottom of the server sheet. The floating
+  bottom capsule is gone (`BtnSettings` / `BtnToggleServer` are
+  unchanged).
+- **New upload mark**: the header and update-toast brand tile is now
+  the app icon - a dark rounded tile with the terracotta upload glyph -
+  regenerated for every platform, the tray and the favicon.
+
+### Fixed
+
+- **App icon rebuilds with its files**: `build.rs` watches the
+  generated icon set so an icon-only change is re-embedded by Cargo
+  instead of leaving the previous icon baked into the binary and tray.
+
 ## [1.0.10] - 2026-11-25
 
 ### Fixed

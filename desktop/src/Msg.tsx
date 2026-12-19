@@ -129,12 +129,8 @@ export function MsgHost({ t }: { t: T }) {
         aria-modal="true"
         aria-label={dialog.title}
       >
-        <div className="text-[15px] font-semibold text-text-title">
-          {dialog.title}
-        </div>
-        <p className="mt-2 whitespace-pre-line text-[13px] leading-relaxed text-text-secondary">
-          {dialog.body}
-        </p>
+        <div className="dialog-title">{dialog.title}</div>
+        <p className="dialog-body whitespace-pre-line">{dialog.body}</p>
         {dialog.input ? (
           <input
             ref={inputRef}

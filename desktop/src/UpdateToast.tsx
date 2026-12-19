@@ -1,9 +1,9 @@
 // UpdateToast: the bottom-right notification raised when an update was
-// detected at startup. Same opaque card language as the dialogs, the
-// app logo, green accept / red refuse; once accepted it stays on the
-// mini download bar until the installer is ready - and a finished
-// download becomes a QUESTION ("Update now" / "Decline"), never an
-// install nobody confirmed.
+// detected at startup. Warm sheet language, the brand mark, accent accept /
+// red refuse; once accepted it stays on the mini download bar until the
+// installer is ready - and a finished download becomes a QUESTION
+// ("Update now" / "Decline"), never an install nobody confirmed.
+import { BrandMark } from "./components/BrandMark";
 import { formatBytes, type Lang, type T } from "./strings";
 import type { UpdatePhase } from "./update";
 import { updatePct } from "./update";
@@ -43,18 +43,18 @@ export function UpdateToast({
   return (
     <div className="update-toast" role="status" aria-label={t("Up.ToastTitle")}>
       <div className="flex items-start gap-3">
-        <img className="update-logo" src="/icon.png" alt="" aria-hidden="true" />
+        <BrandMark size={36} />
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold text-text-title">
+          <div className="text-[13.5px] font-semibold text-text-title">
             {t("Up.ToastTitle")}
           </div>
           {view === "prompt" ? (
-            <p className="mt-1 text-[12px] leading-snug text-text-secondary">
+            <p className="mt-1 text-[12px] leading-relaxed text-text-secondary">
               {t("Up.Available", version, current)}
             </p>
           ) : null}
           {view === "ready" ? (
-            <p className="mt-1 text-[12px] leading-snug text-text-secondary">
+            <p className="mt-1 text-[12px] leading-relaxed text-text-secondary">
               {t("Up.Ready", version)}
             </p>
           ) : null}
@@ -73,7 +73,7 @@ export function UpdateToast({
               >
                 <i style={{ width: `${pct}%` }} />
               </div>
-              <p className="faint-text mt-1 text-[11px]">
+              <p className="faint-text mt-1.5 text-[11px] tabular-nums">
                 {formatBytes(phase.downloaded, lang)}
                 {phase.total > 0 ? ` / ${formatBytes(phase.total, lang)}` : ""}
                 {" · "}
@@ -87,18 +87,23 @@ export function UpdateToast({
             </p>
           ) : null}
           {view === "error" ? (
-            <p className="hint-danger mt-1 text-[12px] leading-snug">
+            <p className="hint-danger mt-1 text-[12px] leading-relaxed">
               {errorText}
             </p>
           ) : null}
         </div>
       </div>
       {actions ? (
-        <div className="mt-3 flex justify-end gap-2">
-          <button type="button" className="dialog-btn success" onClick={onAccept}>
+        <div className="mt-3.5 flex justify-end gap-2">
+          <button type="button" className="dialog-btn accent" onClick={onAccept}>
             {t("Btn.UpdateNow")}
           </button>
-          <button type="button" id="BtnUpdateDecline" className="dialog-btn danger" onClick={onRefuse}>
+          <button
+            type="button"
+            id="BtnUpdateDecline"
+            className="dialog-btn danger"
+            onClick={onRefuse}
+          >
             {t("Btn.Refuse")}
           </button>
         </div>

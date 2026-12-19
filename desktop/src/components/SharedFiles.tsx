@@ -7,7 +7,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Msg } from "../Msg";
-import { FilePlus, Pencil, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import {
+  ExternalLink,
+  FilePlus,
+  FolderOpen,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Undo2,
+  Upload,
+} from "lucide-react";
 import { formatBytes, type T } from "../strings";
 
 export type ShareFile = {
@@ -32,6 +41,26 @@ function namePreview(names: string[]): string {
   const max = 5;
   const text = names.slice(0, max).join(", ");
   return names.length > max ? `${text} (+${names.length - max})` : text;
+}
+
+// The type tile shown at the left of each row (JPG / PDF / ZIP / MP4 / TXT).
+function fileKind(name: string): { cls: string; label: string } {
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+  if (["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "avif"].includes(ext)) {
+    return { cls: "tile-jpg", label: "JPG" };
+  }
+  if (ext === "pdf") return { cls: "tile-pdf", label: "PDF" };
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) {
+    return { cls: "tile-zip", label: "ZIP" };
+  }
+  if (["mp4", "mkv", "mov", "webm", "avi", "m4v"].includes(ext)) {
+    return { cls: "tile-mp4", label: "MP4" };
+  }
+  if (["txt", "md", "csv", "doc", "docx", "rtf", "json"].includes(ext)) {
+    return { cls: "tile-txt", label: "TXT" };
+  }
+  return { cls: "tile-other", label: (ext || "file").slice(0, 3).toUpperCase() };
 }
 
 export function SharedFiles({
@@ -367,20 +396,70 @@ export function SharedFiles({
   return (
     <div
       ref={cardRef}
-      className={`card flex min-h-0 flex-col ${dropping ? "dropping" : ""}`}
+      className={`card files-panel flex min-h-0 flex-col ${dropping ? "dropping" : ""}`}
       style={{ margin: 0 }}
     >
-      {/* Header: eyebrow + the drop hint where the eye already is. */}
-      <div className="flex items-center justify-between">
-        <span className="label" style={{ marginBottom: 0 }}>
-          {t("Label.SharedFiles")}
-        </span>
-        <span className="label-hint">{t("Label.DropFilesHere")}</span>
+      {/* Header: serif title + the drop hint where the eye already is. */}
+      <div className="files-head">
+        <h2 className="panel-title">{t("Label.SharedFiles")}</h2>
+        <p className="panel-sub drop-hint">
+          <Upload size={13} strokeWidth={1.8} aria-hidden />
+          {t("Label.DropFilesHere")}
+        </p>
       </div>
 
-      {/* Actions (the desktop's WrapPanel), led by the select-all box. */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <label className="checkbox-wrap mr-1" title={t("Files.SelectAll")}>
+      {/* Actions: primary add (+ refresh) on top, rename/delete under it;
+          the select-all box sits right above the list with the live
+          count / selection badge. */}
+      <div className="files-toolbar">
+        <div className="files-primary-row">
+          <button
+            type="button"
+            className="btn-accent files-add"
+            disabled={busy}
+            onClick={() => void addFiles()}
+          >
+            <FilePlus size={15} aria-hidden />
+            {t("Btn.AddFiles")}
+          </button>
+          <button
+            type="button"
+            className="btn-icon files-refresh"
+            title={t("Btn.Refresh")}
+            aria-label={t("Btn.Refresh")}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={16} strokeWidth={1.8} aria-hidden />
+          </button>
+        </div>
+        <div className="files-secondary-row">
+          <button
+            type="button"
+            className="btn-small files-secondary"
+            onClick={() => void renameSelected()}
+          >
+            <Pencil size={13} aria-hidden />
+            {t("Btn.Rename")}
+          </button>
+          <button
+            type="button"
+            className="btn-small files-secondary"
+            onClick={() => void deleteSelected()}
+          >
+            <Trash2 size={13} aria-hidden />
+            {t("Btn.Delete")}
+          </button>
+        </div>
+      </div>
+
+      {payload?.missing ? (
+        <p className="hint-danger mt-2.5 text-[11px]">{t("Files.MissingFolder")}</p>
+      ) : null}
+      {hint ? <p className="hint-muted mt-2.5 text-[11px]">{hint}</p> : null}
+
+      {/* List header: select-all + count / selection summary. */}
+      <div className="files-listhead">
+        <label className="check-all" title={t("Files.SelectAll")}>
           <input
             ref={allRef}
             type="checkbox"
@@ -389,64 +468,53 @@ export function SharedFiles({
             onChange={toggleAll}
           />
           <span className="checkbox" />
+          <span>{t("Files.SelectAll")}</span>
         </label>
-        <button
-          type="button"
-          className="btn-small"
-          disabled={busy}
-          onClick={() => void addFiles()}
-        >
-          <FilePlus size={14} aria-hidden />
-          {t("Btn.AddFiles")}
-        </button>
-        <button
-          type="button"
-          className="btn-small"
-          onClick={() => void renameSelected()}
-        >
-          <Pencil size={14} aria-hidden />
-          {t("Btn.Rename")}
-        </button>
-        <button
-          type="button"
-          className="btn-small"
-          onClick={() => void deleteSelected()}
-        >
-          <Trash2 size={14} aria-hidden />
-          {t("Btn.Delete")}
-        </button>
-        <button
-          type="button"
-          className="btn-small"
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={14} aria-hidden />
-          {t("Btn.Refresh")}
-        </button>
+        {files.length > 0 || selected.length > 0 ? (
+          <span className={`files-count${selected.length > 0 ? " has-sel" : ""}`}>
+            {selected.length > 0
+              ? selected.length === 1
+                ? t("Files.SelectedOne")
+                : t("Files.SelectedMany", String(selected.length))
+              : files.length === 1
+                ? t("Files.CountOne")
+                : t("Files.CountMany", String(files.length))}
+          </span>
+        ) : null}
       </div>
 
-      {payload?.missing ? (
-        <p className="hint-danger mt-3 text-[11px]">{t("Files.MissingFolder")}</p>
-      ) : null}
-      {hint ? <p className="hint-muted mt-3 text-[11px]">{hint}</p> : null}
-
-      {/* The list itself (rows fade in, like the ListBox style). */}
-      <div className="filelist mt-1 min-h-0 flex-1 overflow-y-auto">
+      {/* The list itself (rows rise in with a small stagger). */}
+      <div className="filelist min-h-0 flex-1 overflow-y-auto">
         {files.length === 0 ? (
-          <p className="muted-text mt-2 text-center text-xs">{t("Files.Empty")}</p>
+          <div className="files-empty">
+            <span className="files-empty-ico" aria-hidden>
+              <FolderOpen size={22} strokeWidth={1.6} />
+            </span>
+            <p>{t("Files.Empty")}</p>
+            <button
+              type="button"
+              className="btn-accent files-empty-add"
+              disabled={busy}
+              onClick={() => void addFiles()}
+            >
+              <FilePlus size={14} aria-hidden />
+              {t("Btn.AddFiles")}
+            </button>
+          </div>
         ) : (
           files.map((file, i) => {
             const isSel = selected.includes(file.name);
+            const kind = fileKind(file.name);
             return (
               <div
                 key={file.full}
                 className={`file-row${isSel ? " selected" : ""}`}
-                style={{ animationDelay: `${Math.min(i, 8) * 18}ms` }}
+                style={{ animationDelay: `${Math.min(i, 8) * 45}ms` }}
                 onClick={(e) => clickRow(i, file.name, e)}
                 onDoubleClick={() => void openFile(file)}
               >
                 <label
-                  className="checkbox-wrap mr-2"
+                  className="checkbox-wrap"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <input
@@ -457,21 +525,44 @@ export function SharedFiles({
                   />
                   <span className="checkbox sm" />
                 </label>
-                <span className="filename flex-1">{file.name}</span>
+                <span className={`tile ${kind.cls}`} aria-hidden>
+                  {kind.label}
+                </span>
+                <div className="file-meta">
+                  <span className="filename" title={file.name}>
+                    {file.name}
+                  </span>
+                  <span className="filesize">{formatBytes(file.size, lang)}</span>
+                </div>
                 {file.can_put_back ? (
                   <button
                     type="button"
-                    className="btn-small mr-2 mt-0 px-2 py-1 text-[11px]"
+                    className="btn-small file-putback"
+                    title={t("Btn.PutBack")}
                     onClick={(e) => {
                       e.stopPropagation();
                       void putBack(file);
                     }}
+                    onDoubleClick={(e) => e.stopPropagation()}
                   >
                     <Undo2 size={12} aria-hidden />
-                    {t("Btn.PutBack")}
+                    <span className="putback-label">{t("Btn.PutBack")}</span>
                   </button>
                 ) : null}
-                <span className="filesize">{formatBytes(file.size, lang)}</span>
+                {/* Explicit open affordance (same as double-click). */}
+                <button
+                  type="button"
+                  className="row-open"
+                  title={t("Btn.Open")}
+                  aria-label={`${t("Btn.Open")} ${file.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void openFile(file);
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  <ExternalLink size={13} strokeWidth={1.8} aria-hidden />
+                </button>
               </div>
             );
           })
@@ -479,8 +570,11 @@ export function SharedFiles({
       </div>
 
       {/* Footer: folder path (the missing-folder warning sits above). */}
-      <div className="mt-2">
-        <div className="ellipsis text-[11px] text-text-dim">{payload?.path ?? ""}</div>
+      <div className="files-foot">
+        <FolderOpen size={12} strokeWidth={1.7} aria-hidden />
+        <div className="ellipsis files-path" title={payload?.path ?? ""}>
+          {payload?.path ?? ""}
+        </div>
       </div>
     </div>
   );

@@ -26,6 +26,9 @@ export const STRINGS = {
     "Win.Restore": "Restaurer",
     "Win.Close": "Fermer",
     "Label.ServerAddress": "ADRESSE DU SERVEUR",
+    "Server.Title": "Serveur",
+    "Server.Subtitle":
+      "Scannez le QR code avec votre téléphone pour échanger des fichiers.",
     "Label.QrCode": "QR CODE",
     "Qr.HintStart": "Démarrez le serveur pour générer le QR code",
     "Qr.Unavailable": "QR code indisponible",
@@ -113,13 +116,14 @@ export const STRINGS = {
     "Msg.Cancel": "Annuler",
 
     // Shared files
-    "Label.SharedFiles": "FICHIERS PARTAGÉS",
+    "Label.SharedFiles": "Fichiers partagés",
     "Label.DropFilesHere": "déposez des fichiers ici",
     "Btn.AddFiles": "Ajouter des fichiers...",
     "Btn.Rename": "Renommer",
     "Btn.Delete": "Supprimer",
     "Btn.Refresh": "Actualiser",
     "Btn.Open": "Ouvrir",
+    "Btn.Browse": "Parcourir",
     "Btn.PutBack": "Remettre",
     "Files.Empty": "Le dossier de partage est vide.",
     "Files.MissingFolder":
@@ -127,6 +131,10 @@ export const STRINGS = {
     "Files.SelectOne": "Sélectionnez exactement un fichier.",
     "Files.SelectAny": "Sélectionnez au moins un fichier.",
     "Files.SelectAll": "Tout sélectionner",
+    "Files.CountOne": "1 fichier",
+    "Files.CountMany": "{0} fichiers",
+    "Files.SelectedOne": "1 sélectionné",
+    "Files.SelectedMany": "{0} sélectionnés",
     "Files.RenameTitle": "Renommer",
     "Files.RenamePrompt": "Nouveau nom :",
     "Files.RenameInvalid": "Ce nom ne peut pas être utilisé sur ce système.",
@@ -218,6 +226,9 @@ export const STRINGS = {
     "Win.Restore": "Restore",
     "Win.Close": "Close",
     "Label.ServerAddress": "SERVER ADDRESS",
+    "Server.Title": "Server",
+    "Server.Subtitle":
+      "Scan the QR code with your phone to exchange files.",
     "Label.QrCode": "QR CODE",
     "Qr.HintStart": "Start the server to generate the QR code",
     "Qr.Unavailable": "QR code unavailable",
@@ -305,13 +316,14 @@ export const STRINGS = {
     "Msg.Cancel": "Cancel",
 
     // Shared files
-    "Label.SharedFiles": "SHARED FILES",
+    "Label.SharedFiles": "Shared files",
     "Label.DropFilesHere": "drop files here",
     "Btn.AddFiles": "Add files...",
     "Btn.Rename": "Rename",
     "Btn.Delete": "Delete",
     "Btn.Refresh": "Refresh",
     "Btn.Open": "Open",
+    "Btn.Browse": "Browse",
     "Btn.PutBack": "Put back",
     "Files.Empty": "The share folder is empty.",
     "Files.MissingFolder":
@@ -319,6 +331,10 @@ export const STRINGS = {
     "Files.SelectOne": "Select exactly one file.",
     "Files.SelectAny": "Select at least one file.",
     "Files.SelectAll": "Select all",
+    "Files.CountOne": "1 file",
+    "Files.CountMany": "{0} files",
+    "Files.SelectedOne": "1 selected",
+    "Files.SelectedMany": "{0} selected",
     "Files.RenameTitle": "Rename",
     "Files.RenamePrompt": "New name:",
     "Files.RenameInvalid": "That name cannot be used on this system.",
