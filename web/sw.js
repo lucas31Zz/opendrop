@@ -12,11 +12,15 @@
 // One versioned cache name. BUMP THE -vN SUFFIX whenever the shell's
 // static assets change (style.css, app.js, zip.js, index.html, icons):
 // the activate handler below then deletes every older cache, so no
-// previous release survives an update. -v4 ships the iPhone perf
-// batch (web/app.js + web/style.css: rAF scroll pill, diffed
-// transfer/quota paints, touch blur+entrance budget); -v3 shipped
-// the pinned #pair= pairing overlay (web/app.js).
-const CACHE = "opendrop-shell-v4";
+// previous release survives an update. -v7 splits the web UI into the
+// Home and Remote side-navigation pages; -v6 shipped the live-screen
+// viewer (web/index.html + web/app.js + web/style.css) and the
+// multi-folder remote upload fix; -v5 shipped the warm-minimal redesign
+// and the scoped remote-access panel; -v4 shipped the iPhone perf batch
+// (web/app.js + web/style.css: rAF scroll pill, diffed transfer/quota
+// paints, touch blur+entrance budget); -v3 shipped the pinned #pair=
+// pairing overlay (web/app.js).
+const CACHE = "opendrop-shell-v8";
 
 // Exact allowlist of the shell's static paths (pathname only).
 const SHELL = [
@@ -41,7 +45,7 @@ const OFFLINE_HTML =
     "<meta name=viewport content=\"width=device-width,initial-scale=1\">" +
     "<title>OpenDrop</title>" +
     "<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;" +
-    "min-height:100vh;margin:0;background:#101014;color:#e8e8ee;text-align:center}" +
+    "min-height:100vh;margin:0;background:#161513;color:#e9e4da;text-align:center}" +
     "p{line-height:1.7;padding:0 24px}b{font-size:17px}</style>" +
     "<p><b>OpenDrop est injoignable.</b><br>Le serveur est peut-être " +
     "arrêté : réessayez plus tard.<br><br><b>OpenDrop is unreachable." +

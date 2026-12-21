@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { Msg, MsgHost } from "./Msg";
 import { SharedFiles } from "./components/SharedFiles";
+import { RemotePage } from "./components/RemotePage";
 import { Settings, type SettingsConfig } from "./components/Settings";
 import { WhatsNew } from "./components/WhatsNew";
 import Combo from "./components/Combo";
@@ -19,10 +20,12 @@ import {
   Copy,
   ExternalLink,
   FolderOpen,
+  MonitorSmartphone,
   Moon,
   Play,
   QrCode,
   RotateCcw,
+  Server,
   Settings as SettingsIcon,
   Square,
   Sun,
@@ -113,6 +116,9 @@ export default function App() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [tokenIdx, setTokenIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  // Top-level pages, chosen from the side navigation. Remote is NOT a
+  // Settings tab any more: it owns the code and destination folders.
+  const [page, setPage] = useState<"home" | "remote">("home");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsChanged, setSettingsChanged] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -699,253 +705,301 @@ export default function App() {
         </header>
 
         {/* --------------------------------------------------- content */}
-        {/* Two adaptive columns: the cards flex between 380 and 460px and
-            the shared-files panel keeps at least 280px. Fixed px columns
-            made this grid's min-content (460 + the panel's own content)
-            wider than the window, and .app-grid's implicit auto column
-            grows to its items' min-content - hence the panel clipped at
-            the right edge down to the 760px window minimum. minmax caps
-            keep that sum at 380 + 280 (+16) = 676 + padding <= 760, while
-            >= 880 still resolves to the exact 460 / rest of today. */}
-        <div className="main-grid min-h-0">
-          {/* Left column: one compact server sheet. Every control fits
-              above the fold at the default size; in a narrow column the
-              container query stacks the pairing and meta tiles and the
-              column scrolls. */}
-          <div className="min-h-0 overflow-y-auto pr-1">
-            <div className="card server-sheet">
-              {/* Title + live status, one line; subtitle beneath. */}
-              <div className="sheet-head">
-                <div className="sheet-title-row">
-                  <h1 className="panel-title">{t("Server.Title")}</h1>
-                  <span className={`status-pill ${statusClass}`}>
-                    <span className={`dot ${statusClass}`} />
-                    <span>{statusText}</span>
-                  </span>
-                </div>
-                <p className="panel-sub">{t("Server.Subtitle")}</p>
-                {/* One-click CA install (trust.rs): hidden unless the
-                    local CA is missing from the Windows stores. */}
-                {showTrust ? (
-                  <div className="mt-2 flex">
-                    <span className={`trust-chip ${trustFaceClass}`}>
-                      <span className="trust-label">{trustFace}</span>
-                      {trustUi === "idle" ? (
+        {/* A side rail + two adaptive columns: the rail folds to 56px
+            below 1180px, the server column flexes between 320 and 460px
+            and the shared-files panel keeps at least 280px. Fixed px
+            columns made this grid's min-content (460 + the panel's own
+            content) wider than the window, and .app-grid's implicit auto
+            column grows to its items' min-content - hence the panel
+            clipped at the right edge down to the 760px window minimum.
+            56 + 12 + (320 + 14 + 280) + 48 = 730 <= 760. */}
+        <div className="shell">
+          {/* Side navigation: the normal page (server + shared files) and
+              the standalone Remote page. It shrinks to an icon rail when
+              the window gets narrow, so the cards keep their room. */}
+          <nav className="side-nav" aria-label={t("Nav.Aria")}>
+            <div className="side-nav-list">
+              <button
+                type="button"
+                id="BtnNavHome"
+                className={`side-tab ${page === "home" ? "active" : ""}`}
+                title={t("Nav.Home")}
+                aria-label={t("Nav.Home")}
+                aria-current={page === "home" ? "page" : undefined}
+                onClick={() => setPage("home")}
+              >
+                <Server size={18} strokeWidth={1.7} aria-hidden />
+                <span className="side-tab-label">{t("Nav.Home")}</span>
+              </button>
+              <button
+                type="button"
+                id="BtnNavRemote"
+                className={`side-tab ${page === "remote" ? "active" : ""}`}
+                title={t("Nav.Remote")}
+                aria-label={t("Nav.Remote")}
+                aria-current={page === "remote" ? "page" : undefined}
+                onClick={() => setPage("remote")}
+              >
+                <MonitorSmartphone size={18} strokeWidth={1.7} aria-hidden />
+                <span className="side-tab-label">{t("Nav.Remote")}</span>
+              </button>
+            </div>
+          </nav>
+
+          <div className="shell-content min-h-0">
+            {page === "home" ? (
+              <div className="main-grid min-h-0">
+                {/* Left column: one compact server sheet. Every control fits
+                    above the fold at the default size; in a narrow column the
+                    container query stacks the pairing and meta tiles and the
+                    column scrolls. */}
+                <div className="min-h-0 overflow-y-auto pr-1">
+                  <div className="card server-sheet">
+                    {/* Title + live status, one line; subtitle beneath. */}
+                    <div className="sheet-head">
+                      <div className="sheet-title-row">
+                        <h1 className="panel-title">{t("Server.Title")}</h1>
+                        <span className={`status-pill ${statusClass}`}>
+                          <span className={`dot ${statusClass}`} />
+                          <span>{statusText}</span>
+                        </span>
+                      </div>
+                      <p className="panel-sub">{t("Server.Subtitle")}</p>
+                      {/* One-click CA install (trust.rs): hidden unless the
+                          local CA is missing from the Windows stores. */}
+                      {showTrust ? (
+                        <div className="mt-2 flex">
+                          <span className={`trust-chip ${trustFaceClass}`}>
+                            <span className="trust-label">{trustFace}</span>
+                            {trustUi === "idle" ? (
+                              <button
+                                type="button"
+                                className="btn-trust"
+                                onClick={() => void installTrust()}
+                              >
+                                {t("Trust.Install")}
+                              </button>
+                            ) : null}
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                    {/* The configured port is taken by another app: name it
+                        (exe + path + PID) and offer to kill it, like the
+                        author asked - the engine cannot start until it's free. */}
+                    {portBusy ? (
+                      <div className="port-busy mt-3">
+                        <p className="faint-text text-[11px]">
+                          {t("Port.UsedBy", portBusy.name, String(portBusy.pid))}
+                        </p>
+                        <p className="ellipsis mt-0.5 text-[10px] text-text-secondary">
+                          {portBusy.path}
+                        </p>
                         <button
                           type="button"
-                          className="btn-trust"
-                          onClick={() => void installTrust()}
+                          className="btn-danger mt-2 w-full"
+                          onClick={() => void killAndStart()}
                         >
-                          {t("Trust.Install")}
+                          {t("Btn.KillAndStart", portBusy.name)}
                         </button>
-                      ) : null}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-              {/* The configured port is taken by another app: name it
-                  (exe + path + PID) and offer to kill it, like the
-                  author asked - the engine cannot start until it's free. */}
-              {portBusy ? (
-                <div className="port-busy mt-3">
-                  <p className="faint-text text-[11px]">
-                    {t("Port.UsedBy", portBusy.name, String(portBusy.pid))}
-                  </p>
-                  <p className="ellipsis mt-0.5 text-[10px] text-text-secondary">
-                    {portBusy.path}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn-danger mt-2 w-full"
-                    onClick={() => void killAndStart()}
-                  >
-                    {t("Btn.KillAndStart", portBusy.name)}
-                  </button>
-                </div>
-              ) : null}
-
-              {/* Pairing: QR on the left, address + session code + copy
-                  on the right. The container query stacks them when the
-                  card gets narrow. */}
-              <div className="sheet-section">
-                <div className="pair-grid">
-                  <div className="qr-block">
-                    <div className="field">{t("Label.QrCode")}</div>
-                    <div className="qr-card">
-                      {running && qrDataUrl ? (
-                        <img
-                          src={qrDataUrl}
-                          alt={t("Label.QrCode")}
-                          width={140}
-                          height={140}
-                          className="qr-img"
-                        />
-                      ) : (
-                        <span className="qr-empty" aria-hidden>
-                          <QrCode size={40} strokeWidth={1.3} />
-                        </span>
-                      )}
-                    </div>
-                    <p className="qr-hint">
-                      {qrGenerating
-                        ? t("Qr.Generating")
-                        : running
-                          ? qrDataUrl
-                            ? ""
-                            : t("Qr.Unavailable")
-                          : t("Qr.HintStart")}
-                    </p>
-                  </div>
-                  <div className="pair-meta">
-                    <div className="field">{t("Label.ServerAddress")}</div>
-                    {/* The address itself is the affordance: one click opens
-                        the engine's site (same url the QR encodes). */}
-                    <button
-                      type="button"
-                      className="address-link"
-                      disabled={!running || !info}
-                      title={t("Devices.OpenBrowser")}
-                      onClick={() => {
-                        if (info) void invoke("open_url", { url: info.url_upload });
-                      }}
-                    >
-                      {running && info ? `${info.ip}:${info.port}` : "---"}
-                      {running && info ? (
-                        <ExternalLink size={14} aria-hidden />
-                      ) : null}
-                    </button>
-
-                    <div className="field mt-3">{t("Label.SessionCode")}</div>
-                    <div className="code-row">
-                      <div className="session-code">
-                        {running && info ? info.session_code : "---"}
                       </div>
+                    ) : null}
+
+                    {/* Pairing: QR on the left, address + session code + copy
+                        on the right. The container query stacks them when the
+                        card gets narrow. */}
+                    <div className="sheet-section">
+                      <div className="pair-grid">
+                        <div className="qr-block">
+                          <div className="field">{t("Label.QrCode")}</div>
+                          <div className="qr-card">
+                            {running && qrDataUrl ? (
+                              <img
+                                src={qrDataUrl}
+                                alt={t("Label.QrCode")}
+                                width={140}
+                                height={140}
+                                className="qr-img"
+                              />
+                            ) : (
+                              <span className="qr-empty" aria-hidden>
+                                <QrCode size={40} strokeWidth={1.3} />
+                              </span>
+                            )}
+                          </div>
+                          <p className="qr-hint">
+                            {qrGenerating
+                              ? t("Qr.Generating")
+                              : running
+                                ? qrDataUrl
+                                  ? ""
+                                  : t("Qr.Unavailable")
+                                : t("Qr.HintStart")}
+                          </p>
+                        </div>
+                        <div className="pair-meta">
+                          <div className="field">{t("Label.ServerAddress")}</div>
+                          {/* The address itself is the affordance: one click opens
+                              the engine's site (same url the QR encodes). */}
+                          <button
+                            type="button"
+                            className="address-link"
+                            disabled={!running || !info}
+                            title={t("Devices.OpenBrowser")}
+                            onClick={() => {
+                              if (info) void invoke("open_url", { url: info.url_upload });
+                            }}
+                          >
+                            {running && info ? `${info.ip}:${info.port}` : "---"}
+                            {running && info ? (
+                              <ExternalLink size={14} aria-hidden />
+                            ) : null}
+                          </button>
+
+                          <div className="field mt-3">{t("Label.SessionCode")}</div>
+                          <div className="code-row">
+                            <div className="session-code">
+                              {running && info ? info.session_code : "---"}
+                            </div>
+                            <button
+                              type="button"
+                              className="btn-small"
+                              disabled={!running}
+                              title={t("Btn.Copy")}
+                              onClick={() => void copyCode()}
+                            >
+                              <Copy size={12} aria-hidden />
+                              {copied ? t("Btn.Copied") : t("Btn.Copy")}
+                            </button>
+                          </div>
+                          <p className="faint-text mt-1.5 text-[10.5px] leading-snug">
+                            {t("Session.Hint")}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Token refresh: countdown sits on the label line. */}
+                    <div className="sheet-section">
+                      <div className="field-row">
+                        <div className="field">{t("Label.TokenRefresh")}</div>
+                        <span className="token-count">
+                          {running && TOKEN_INTERVALS[tokenIdx] > 0
+                            ? formatCountdown(secondsLeft, t)
+                            : ""}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Combo
+                          className="flex-1"
+                          value={tokenIdx}
+                          options={TOKEN_LABELS.map((key) => t(key))}
+                          onChange={setTokenIdx}
+                        />
+                        <button
+                          type="button"
+                          className="btn-small"
+                          disabled={!running || qrGenerating}
+                          onClick={() => void rotate()}
+                        >
+                          <RotateCcw size={13} aria-hidden />
+                          {t("Btn.Reset")}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="sheet-spacer" aria-hidden />
+
+                    {/* Folders + receive quota: two inset tiles side by side
+                        (stacked in the container query). */}
+                    <div className="meta-grid">
+                      <div className="meta-tile">
+                        <div className="field">{t("Label.Folders")}</div>
+                        <button
+                          type="button"
+                          className="folder-link"
+                          title={`${t("Btn.Open")} · ${running && info ? info.download_dir : "---"}`}
+                          aria-label={`${t("Btn.Open")} — ${t("Folders.Received")} ${running && info ? info.download_dir : "---"}`}
+                          onClick={() => void openFolder(info?.download_dir ?? "")}
+                        >
+                          <FolderOpen size={15} strokeWidth={1.7} aria-hidden />
+                          <span className="folder-text">
+                            <span className="folder-tag">{t("Folders.Received")}</span>
+                            <span className="folder-path ellipsis">
+                              {running && info ? info.download_dir : "---"}
+                            </span>
+                          </span>
+                          <ExternalLink size={12} aria-hidden className="folder-chev" />
+                        </button>
+                        <button
+                          type="button"
+                          className="folder-link"
+                          title={`${t("Btn.Open")} · ${running && info ? info.share_dir : "---"}`}
+                          aria-label={`${t("Btn.Open")} — ${t("Folders.Shared")} ${running && info ? info.share_dir : "---"}`}
+                          onClick={() => void openFolder(info?.share_dir ?? "")}
+                        >
+                          <FolderOpen size={15} strokeWidth={1.7} aria-hidden />
+                          <span className="folder-text">
+                            <span className="folder-tag">{t("Folders.Shared")}</span>
+                            <span className="folder-path ellipsis">
+                              {running && info ? info.share_dir : "---"}
+                            </span>
+                          </span>
+                          <ExternalLink size={12} aria-hidden className="folder-chev" />
+                        </button>
+                      </div>
+
+                      <div className="meta-tile">
+                        <div className="field">{t("Label.ReceiveQuota")}</div>
+                        <div className={`quota-value ${quotaHint}`}>{quotaText}</div>
+                        {/* The fill eases to its new value whenever the usage
+                            changes (see .quota-fill); no limit = it sweeps. */}
+                        <div className="quota-track">
+                          <div
+                            className={`quota-fill ${full ? "full" : ""} ${unlimited ? "indeterminate" : ""}`}
+                            style={{ width: unlimited ? 70 : `${fillPct}%` }}
+                          />
+                        </div>
+                        <p className="faint-text quota-desc">
+                          {t("Quota.Description")}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Primary server action, anchored at the bottom of the
+                        sheet. BtnToggleServer stays the AutomationId the
+                        screenshot tool (and UIA) knows. */}
+                    <div className="sheet-actions">
                       <button
                         type="button"
-                        className="btn-small"
-                        disabled={!running}
-                        title={t("Btn.Copy")}
-                        onClick={() => void copyCode()}
+                        id="BtnToggleServer"
+                        className={running ? "btn-danger sheet-primary" : "btn-accent sheet-primary"}
+                        onClick={() => void toggleServer()}
                       >
-                        <Copy size={12} aria-hidden />
-                        {copied ? t("Btn.Copied") : t("Btn.Copy")}
+                        {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
+                        {running ? t("Btn.StopServer") : t("Btn.StartServer")}
                       </button>
                     </div>
-                    <p className="faint-text mt-1.5 text-[10.5px] leading-snug">
-                      {t("Session.Hint")}
-                    </p>
                   </div>
                 </div>
+
+                <div />
+
+                {/* Right column: the shared-files panel, the drop target. */}
+                <SharedFiles t={t} lang={lang} refreshKey={refreshKey} />
               </div>
-
-              {/* Token refresh: countdown sits on the label line. */}
-              <div className="sheet-section">
-                <div className="field-row">
-                  <div className="field">{t("Label.TokenRefresh")}</div>
-                  <span className="token-count">
-                    {running && TOKEN_INTERVALS[tokenIdx] > 0
-                      ? formatCountdown(secondsLeft, t)
-                      : ""}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Combo
-                    className="flex-1"
-                    value={tokenIdx}
-                    options={TOKEN_LABELS.map((key) => t(key))}
-                    onChange={setTokenIdx}
-                  />
-                  <button
-                    type="button"
-                    className="btn-small"
-                    disabled={!running || qrGenerating}
-                    onClick={() => void rotate()}
-                  >
-                    <RotateCcw size={13} aria-hidden />
-                    {t("Btn.Reset")}
-                  </button>
-                </div>
-              </div>
-
-              <div className="sheet-spacer" aria-hidden />
-
-              {/* Folders + receive quota: two inset tiles side by side
-                  (stacked in the container query). */}
-              <div className="meta-grid">
-                <div className="meta-tile">
-                  <div className="field">{t("Label.Folders")}</div>
-                  <button
-                    type="button"
-                    className="folder-link"
-                    title={`${t("Btn.Open")} · ${running && info ? info.download_dir : "---"}`}
-                    aria-label={`${t("Btn.Open")} — ${t("Folders.Received")} ${running && info ? info.download_dir : "---"}`}
-                    onClick={() => void openFolder(info?.download_dir ?? "")}
-                  >
-                    <FolderOpen size={15} strokeWidth={1.7} aria-hidden />
-                    <span className="folder-text">
-                      <span className="folder-tag">{t("Folders.Received")}</span>
-                      <span className="folder-path ellipsis">
-                        {running && info ? info.download_dir : "---"}
-                      </span>
-                    </span>
-                    <ExternalLink size={12} aria-hidden className="folder-chev" />
-                  </button>
-                  <button
-                    type="button"
-                    className="folder-link"
-                    title={`${t("Btn.Open")} · ${running && info ? info.share_dir : "---"}`}
-                    aria-label={`${t("Btn.Open")} — ${t("Folders.Shared")} ${running && info ? info.share_dir : "---"}`}
-                    onClick={() => void openFolder(info?.share_dir ?? "")}
-                  >
-                    <FolderOpen size={15} strokeWidth={1.7} aria-hidden />
-                    <span className="folder-text">
-                      <span className="folder-tag">{t("Folders.Shared")}</span>
-                      <span className="folder-path ellipsis">
-                        {running && info ? info.share_dir : "---"}
-                      </span>
-                    </span>
-                    <ExternalLink size={12} aria-hidden className="folder-chev" />
-                  </button>
-                </div>
-
-                <div className="meta-tile">
-                  <div className="field">{t("Label.ReceiveQuota")}</div>
-                  <div className={`quota-value ${quotaHint}`}>{quotaText}</div>
-                  {/* The fill eases to its new value whenever the usage
-                      changes (see .quota-fill); no limit = it sweeps. */}
-                  <div className="quota-track">
-                    <div
-                      className={`quota-fill ${full ? "full" : ""} ${unlimited ? "indeterminate" : ""}`}
-                      style={{ width: unlimited ? 70 : `${fillPct}%` }}
-                    />
-                  </div>
-                  <p className="faint-text quota-desc">
-                    {t("Quota.Description")}
-                  </p>
-                </div>
-              </div>
-
-              {/* Primary server action, anchored at the bottom of the
-                  sheet. BtnToggleServer stays the AutomationId the
-                  screenshot tool (and UIA) knows. */}
-              <div className="sheet-actions">
-                <button
-                  type="button"
-                  id="BtnToggleServer"
-                  className={running ? "btn-danger sheet-primary" : "btn-accent sheet-primary"}
-                  onClick={() => void toggleServer()}
-                >
-                  {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
-                  {running ? t("Btn.StopServer") : t("Btn.StartServer")}
-                </button>
-              </div>
-            </div>
+            ) : (
+              <RemotePage
+                t={t}
+                running={running}
+                downloadDir={
+                  info?.download_dir ||
+                  settingsConfig.current.download_directory ||
+                  ""
+                }
+              />
+            )}
           </div>
-
-          <div />
-
-          {/* Right column: the shared-files panel, the drop target. */}
-          <SharedFiles t={t} lang={lang} refreshKey={refreshKey} />
         </div>
 
       </div>

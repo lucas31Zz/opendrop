@@ -22,6 +22,9 @@ sha2 = "0.10"
 # the "basic" one every app shows, instead of the PowerShell
 # FolderBrowserDialog whose Win11 render the author rejected.
 rfd = "0.15"
+# Remote access code fallback generation while the engine is stopped
+# (the engine itself generates/rotates the same 8-char code in Python).
+rand = "0.9"
 
 [profile.release]
 strip = true

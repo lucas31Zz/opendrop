@@ -39,6 +39,7 @@ export type SettingsConfig = {
   generate_new_token?: boolean;
   theme?: string;
   global_quota_bytes?: number;
+  remote_destinations?: string[];
 };
 
 type EngineInfo = {
@@ -173,8 +174,15 @@ export function Settings({
 }) {
   const [tab, setTab] = useState<TabId>("general");
   const [langIdx, setLangIdx] = useState(config.language === "fr" ? 1 : 0);
-  const [downloadDir, setDownloadDir] = useState(config.download_directory ?? "");
-  const [shareDir, setShareDir] = useState(config.share_directory ?? "");
+  // A config saved before the first engine boot has no folder keys yet:
+  // show the engine's real defaults instead of two empty inputs, so the
+  // next save never writes empty paths.
+  const [downloadDir, setDownloadDir] = useState(
+    config.download_directory || info?.download_dir || "",
+  );
+  const [shareDir, setShareDir] = useState(
+    config.share_directory || info?.share_dir || "",
+  );
   const [portText, setPortText] = useState(String(config.preferred_port ?? 8080));
   const [quotaText, setQuotaText] = useState(
     formatQuotaInput(config.global_quota_bytes ?? 0),

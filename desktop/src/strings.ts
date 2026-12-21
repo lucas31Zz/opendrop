@@ -77,6 +77,32 @@ export const STRINGS = {
     "Tab.Appearance": "Apparence",
     "Tab.Updates": "Mises à jour",
 
+    // Top-level pages
+    "Nav.Aria": "Navigation",
+    "Nav.Home": "Accueil",
+    "Nav.Remote": "Distant",
+
+    // Remote phone access
+    "Remote.PageTitle": "Accès distant",
+    "Remote.PageSub":
+      "Laissez un téléphone contrôler ce PC : écran en direct, captures et envoi de fichiers.",
+    "Remote.Code": "Code d'accès distant",
+    "Remote.CodeHint":
+      "À saisir dans l'application web du téléphone pour ouvrir l'accès distant. Changer le code déconnecte tous les téléphones.",
+    "Remote.Rotate": "Nouveau code",
+    "Remote.RotateConfirm":
+      "Générer un nouveau code ? Tous les téléphones connectés seront déconnectés.",
+    "Remote.Connected": "{0} téléphone(s) connecté(s)",
+    "Remote.Folders": "Dossiers de destination",
+    "Remote.FoldersHint":
+      "Le téléphone choisit parmi ces dossiers. Un envoi cible au plus 10 dossiers.",
+    "Remote.NoFolders":
+      "Aucun dossier configuré : le téléphone envoie dans le dossier de réception.",
+    "Remote.AddFolder": "Ajouter un dossier",
+    "Remote.PickTitle": "Choisir un dossier de destination",
+    "Remote.Limit": "Maximum 10 dossiers par envoi.",
+    "Remote.Remove": "Retirer",
+
     // Device pairing
     "Devices.Token": "Jeton d'appareil",
     "Devices.PourParrainer": "Pour parrainer :",
@@ -276,6 +302,32 @@ export const STRINGS = {
     "Tab.Devices": "Devices",
     "Tab.Appearance": "Appearance",
     "Tab.Updates": "Updates",
+
+    // Top-level pages
+    "Nav.Aria": "Navigation",
+    "Nav.Home": "Home",
+    "Nav.Remote": "Remote",
+
+    // Remote phone access
+    "Remote.PageTitle": "Remote access",
+    "Remote.PageSub":
+      "Let a phone control this PC: live screen, screenshots and file sends.",
+    "Remote.Code": "Remote access code",
+    "Remote.CodeHint":
+      "Enter this code in the phone web app to open remote access. Changing it disconnects every phone.",
+    "Remote.Rotate": "New code",
+    "Remote.RotateConfirm":
+      "Generate a new code? Every connected phone will be disconnected.",
+    "Remote.Connected": "{0} phone(s) connected",
+    "Remote.Folders": "Destination folders",
+    "Remote.FoldersHint":
+      "The phone picks among these folders. A single send targets at most 10 folders.",
+    "Remote.NoFolders":
+      "No folder configured: the phone sends to the receive folder.",
+    "Remote.AddFolder": "Add a folder",
+    "Remote.PickTitle": "Choose a destination folder",
+    "Remote.Limit": "At most 10 folders per send.",
+    "Remote.Remove": "Remove",
 
     // Device pairing
     "Devices.Token": "Device token",

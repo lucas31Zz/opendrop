@@ -1021,6 +1021,141 @@ fn pick_folder_impl(title: String, initial: String) -> Result<Option<String>, St
     Ok(dialog.pick_folder().map(|p| p.to_string_lossy().into_owned()))
 }
 
+// -------------------------------------------------------------- remote
+
+/// Same alphabet as src/opendrop/security/remote.py (no O/0, I/1, L).
+const REMOTE_CODE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+fn remote_state_path() -> PathBuf {
+    config_dir().join("remote.json")
+}
+
+fn format_remote_code(raw: &str) -> String {
+    if raw.len() <= 4 {
+        raw.to_string()
+    } else {
+        format!("{}-{}", &raw[..4], &raw[4..])
+    }
+}
+
+fn write_new_remote_file() -> serde_json::Value {
+    use rand::Rng;
+    let mut rng = rand::rng();
+    let mut raw = String::new();
+    for _ in 0..8 {
+        let idx = rng.random_range(0..REMOTE_CODE_ALPHABET.len());
+        raw.push(REMOTE_CODE_ALPHABET[idx] as char);
+    }
+    let code = format_remote_code(&raw);
+    let rotated_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    let data = serde_json::json!({"code": code, "rotated_at": rotated_at});
+    let dir = config_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = remote_state_path();
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, serde_json::to_string_pretty(&data).unwrap_or_default()).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+    data
+}
+
+/// Read remote.json (same shape the Python engine writes), generating and
+/// persisting a code when the engine has not run yet.
+fn load_or_create_remote_file() -> serde_json::Value {
+    if let Ok(text) = std::fs::read_to_string(remote_state_path()) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+            if let Some(code) = v.get("code").and_then(|c| c.as_str()) {
+                let raw: String = code
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect::<String>()
+                    .to_ascii_uppercase();
+                if raw.len() == 8 {
+                    return serde_json::json!({
+                        "code": format_remote_code(&raw),
+                        "rotated_at": v.get("rotated_at").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                    });
+                }
+            }
+        }
+    }
+    write_new_remote_file()
+}
+
+/// Current remote code + how many phones are connected. Asks the running
+/// engine (main token) so `active_sessions` is live; falls back to
+/// remote.json when the server is stopped.
+#[tauri::command]
+async fn remote_state(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let st = state.inner().clone();
+    blocking(move || remote_state_impl(&st)).await
+}
+
+fn remote_state_impl(state: &AppState) -> Result<serde_json::Value, String> {
+    let info = state.info.lock().unwrap().clone();
+    if let Some(info) = info {
+        let url = format!(
+            "https://{}:{}/api/remote/state?token={}",
+            info.ip, info.port, info.token
+        );
+        if let Ok(r) = http().get(&url).send() {
+            if r.status().is_success() {
+                if let Ok(mut v) = r.json::<serde_json::Value>() {
+                    v["running"] = serde_json::json!(true);
+                    return Ok(v);
+                }
+            }
+        }
+    }
+    let data = load_or_create_remote_file();
+    Ok(serde_json::json!({
+        "code": data.get("code").cloned().unwrap_or(serde_json::Value::Null),
+        "rotated_at": data.get("rotated_at").cloned().unwrap_or(serde_json::json!(0.0)),
+        "active_sessions": 0,
+        "running": false,
+    }))
+}
+
+/// Rotate the remote code: through the engine when running (it also kills
+/// every remote session), directly in remote.json when stopped.
+#[tauri::command]
+async fn remote_rotate(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let st = state.inner().clone();
+    blocking(move || remote_rotate_impl(&st)).await
+}
+
+fn remote_rotate_impl(state: &AppState) -> Result<serde_json::Value, String> {
+    let info = state.info.lock().unwrap().clone();
+    if let Some(info) = info {
+        let url = format!(
+            "https://{}:{}/api/remote/rotate?token={}",
+            info.ip, info.port, info.token
+        );
+        let r = http()
+            .post(&url)
+            .send()
+            .map_err(|e| format!("remote rotate: {e}"))?;
+        let status = r.status();
+        if !status.is_success() {
+            return Err(format!("remote rotate: HTTP {status}"));
+        }
+        let mut v: serde_json::Value = r.json().map_err(|e| format!("remote rotate json: {e}"))?;
+        v["running"] = serde_json::json!(true);
+        return Ok(v);
+    }
+    let data = write_new_remote_file();
+    Ok(serde_json::json!({
+        "success": true,
+        "code": data.get("code").cloned().unwrap_or(serde_json::Value::Null),
+        "rotated_at": data.get("rotated_at").cloned().unwrap_or(serde_json::json!(0.0)),
+        "active_sessions": 0,
+        "running": false,
+    }))
+}
+
 // ------------------------------------------------------------- settings
 
 #[tauri::command]
@@ -1947,7 +2082,8 @@ fn main() {
             get_config, save_config, get_devices, device_action, check_updates,
             local_quota, free_space, kill_holder,
             start_update_download, update_status, launch_installer,
-            set_tray_labels, cert_trust_status, cert_trust_install
+            set_tray_labels, cert_trust_status, cert_trust_install,
+            remote_state, remote_rotate
         ])
         .setup(move |app| {
             // Start the real engine BEFORE the window is created so the UI

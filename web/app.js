@@ -129,7 +129,72 @@
             "files.downloadError": "Download failed.",
             "view.aria1": "One per row",
             "view.aria2": "Two per row",
-            "view.aria4": "Four per row"
+            "view.aria4": "Four per row",
+            "settings.tab.general": "General",
+            "nav.aria": "Navigation",
+            "nav.home": "Home",
+            "nav.remote": "Remote",
+            "remote.pageHint": "Control this PC from your phone: live screen, screenshots and file sends.",
+            "remote.title": "Remote access",
+            "remote.lockHint": "Enter the code shown on the PC Remote page.",
+            "remote.codeAria": "Remote access code",
+            "remote.codePlaceholder": "ABCD-EFGH",
+            "remote.unlock": "Unlock",
+            "remote.live": "Live",
+            "remote.host": "PC",
+            "remote.os": "System",
+            "remote.version": "Version",
+            "remote.uptime": "Running for",
+            "remote.address": "Address",
+            "remote.monitors": "Screens",
+            "remote.capture": "Screenshot {0}",
+            "remote.primary": "Main",
+            "remote.capturing": "Capturing screen {0}\u2026",
+            "remote.screenError": "Could not capture the screen.",
+            "remote.saveShot": "Save image",
+            "remote.shotAlt": "Screen {0}",
+            "remote.uploadTitle": "Send a file",
+            "remote.destinations": "Destination folders",
+            "remote.maxDest": "At most 10 folders per send.",
+            "remote.chooseFiles": "Choose file(s)",
+            "remote.noFile": "No file selected.",
+            "remote.filesSelected": "{0} file(s) selected",
+            "remote.upload": "Send",
+            "remote.sending": "Sending {0} ({1}%)",
+            "remote.sent": "Sent: {0} copy(ies)",
+            "remote.uploadError": "Send failed.",
+            "remote.disconnect": "Disconnect",
+            "remote.needCode": "Enter the 8-character code.",
+            "remote.invalid": "Invalid code.",
+            "remote.tooMany": "Too many attempts. Wait a minute.",
+            "remote.expired": "Remote session expired.",
+            "remote.offline": "Server unreachable.",
+            "remote.chooseOne": "Select at least one folder.",
+            "remote.chooseFile": "Choose a file first.",
+            "remote.maxSelected": "At most 10 folders per send.",
+            "remote.folderUnavailable": "Unavailable",
+            "remote.monitorsHint": "Tap a screen for a screenshot, or Live to watch it in real time.",
+            "remote.watchLive": "Live",
+            "remote.watchLiveAria": "Watch screen {0} live",
+            "remote.liveTitle": "Live screen",
+            "remote.streamAlt": "Live screen view",
+            "remote.showControls": "Show controls",
+            "remote.hideControls": "Hide controls",
+            "remote.screenshot": "Screenshot",
+            "remote.record": "Record",
+            "remote.stopRecord": "Stop recording",
+            "remote.recordingUnsupported": "Recording is not supported by this browser.",
+            "remote.recordStarting": "Preparing recording\u2026",
+            "remote.recordFailed": "Recording failed.",
+            "remote.streamError": "Could not start the live screen.",
+            "remote.shotReviewTitle": "Screenshot ready",
+            "remote.recReviewTitle": "Recording ready",
+            "remote.reviewShotAlt": "Captured screen",
+            "remote.sendCapture": "Send",
+            "remote.resumeStream": "Resume live",
+            "remote.retry": "Retry",
+            "remote.stopStream": "Stop live",
+            "remote.closeStream": "Close"
         },
         fr: {
             "tab.send": "Envoyer",
@@ -251,7 +316,72 @@
             "files.downloadError": "\u00c9chec du t\u00e9l\u00e9chargement.",
             "view.aria1": "Un par ligne",
             "view.aria2": "Deux par ligne",
-            "view.aria4": "Quatre par ligne"
+            "view.aria4": "Quatre par ligne",
+            "settings.tab.general": "G\u00e9n\u00e9ral",
+            "nav.aria": "Navigation",
+            "nav.home": "Accueil",
+            "nav.remote": "Distant",
+            "remote.pageHint": "Pilotez ce PC depuis votre t\u00e9l\u00e9phone : \u00e9cran en direct, captures et envoi de fichiers.",
+            "remote.title": "Acc\u00e8s distant",
+            "remote.lockHint": "Saisissez le code affich\u00e9 dans la page Distant du PC.",
+            "remote.codeAria": "Code d'acc\u00e8s distant",
+            "remote.codePlaceholder": "ABCD-EFGH",
+            "remote.unlock": "D\u00e9verrouiller",
+            "remote.live": "En direct",
+            "remote.host": "PC",
+            "remote.os": "Syst\u00e8me",
+            "remote.version": "Version",
+            "remote.uptime": "Actif depuis",
+            "remote.address": "Adresse",
+            "remote.monitors": "\u00c9crans",
+            "remote.capture": "Capture {0}",
+            "remote.primary": "Principal",
+            "remote.capturing": "Capture de l'\u00e9cran {0}\u2026",
+            "remote.screenError": "Impossible de capturer l'\u00e9cran.",
+            "remote.saveShot": "Enregistrer l'image",
+            "remote.shotAlt": "\u00c9cran {0}",
+            "remote.uploadTitle": "Envoyer un fichier",
+            "remote.destinations": "Dossiers de destination",
+            "remote.maxDest": "Au plus 10 dossiers par envoi.",
+            "remote.chooseFiles": "Choisir un ou plusieurs fichiers",
+            "remote.noFile": "Aucun fichier s\u00e9lectionn\u00e9.",
+            "remote.filesSelected": "{0} fichier(s) s\u00e9lectionn\u00e9(s)",
+            "remote.upload": "Envoyer",
+            "remote.sending": "Envoi de {0} ({1}%)",
+            "remote.sent": "Envoy\u00e9 : {0} copie(s)",
+            "remote.uploadError": "\u00c9chec de l'envoi.",
+            "remote.disconnect": "D\u00e9connecter",
+            "remote.needCode": "Saisissez le code \u00e0 8 caract\u00e8res.",
+            "remote.invalid": "Code invalide.",
+            "remote.tooMany": "Trop de tentatives. Patientez une minute.",
+            "remote.expired": "Session distante expir\u00e9e.",
+            "remote.offline": "Serveur injoignable.",
+            "remote.chooseOne": "S\u00e9lectionnez au moins un dossier.",
+            "remote.chooseFile": "Choisissez d'abord un fichier.",
+            "remote.maxSelected": "Au plus 10 dossiers par envoi.",
+            "remote.folderUnavailable": "Indisponible",
+            "remote.monitorsHint": "Touchez un \u00e9cran pour une capture, ou Direct pour le voir en temps r\u00e9el.",
+            "remote.watchLive": "Direct",
+            "remote.watchLiveAria": "Voir l'\u00e9cran {0} en direct",
+            "remote.liveTitle": "\u00c9cran en direct",
+            "remote.streamAlt": "Vue en direct de l'\u00e9cran",
+            "remote.showControls": "Afficher les contr\u00f4les",
+            "remote.hideControls": "Masquer les contr\u00f4les",
+            "remote.screenshot": "Capture d'\u00e9cran",
+            "remote.record": "Enregistrer",
+            "remote.stopRecord": "Arr\u00eater l'enregistrement",
+            "remote.recordingUnsupported": "L'enregistrement n'est pas pris en charge par ce navigateur.",
+            "remote.recordStarting": "Pr\u00e9paration de l'enregistrement\u2026",
+            "remote.recordFailed": "L'enregistrement a \u00e9chou\u00e9.",
+            "remote.streamError": "Impossible de d\u00e9marrer l'\u00e9cran en direct.",
+            "remote.shotReviewTitle": "Capture pr\u00eate",
+            "remote.recReviewTitle": "Enregistrement pr\u00eat",
+            "remote.reviewShotAlt": "\u00c9cran captur\u00e9",
+            "remote.sendCapture": "Envoyer",
+            "remote.resumeStream": "Reprendre le direct",
+            "remote.retry": "R\u00e9essayer",
+            "remote.stopStream": "Quitter le direct",
+            "remote.closeStream": "Fermer"
         }
     };
 
@@ -362,9 +492,9 @@
             button.setAttribute("aria-label", label);
         }
         var meta = document.querySelector('meta[name="theme-color"]');
-        // Averages the mesh backdrop, so the browser chrome blends into
-        // the page instead of stopping at a flat colour.
-        if (meta) meta.setAttribute("content", theme === "dark" ? "#11141f" : "#eff2f8");
+        // Matches the --bg token of the active theme, so the browser
+        // chrome blends into the page instead of stopping at a flat colour.
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#161513" : "#f5f2eb");
     }
 
     function toggleTheme() {
@@ -376,18 +506,6 @@
     var themeButton = document.getElementById("theme-toggle");
     if (themeButton) themeButton.addEventListener("click", toggleTheme);
     applyTheme();
-
-    // --- Liquid Glass refraction: SVG displacement blended into the
-    // backdrop filter of .tabs and .drop-zone. Only Chromium actually
-    // renders url() there; CSS.supports only checks the grammar (it
-    // says yes elsewhere too), so the engine is checked as well and
-    // every other engine simply keeps the plain blur declared in
-    // style.css. Runs for every visitor, session locked or not.
-    if (window.CSS && CSS.supports &&
-        CSS.supports("backdrop-filter", "url(#og-glass) blur(1px)") &&
-        (window.chrome || /Edg\//.test(navigator.userAgent || ""))) {
-        document.documentElement.classList.add("refract");
-    }
 
     function applyLang() {
         document.documentElement.lang = LANG;
@@ -1162,7 +1280,14 @@
         if (e.target === settingsScreen) closeSettings();
     });
     document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape" && settingsScreen.style.display !== "none") closeSettings();
+        if (e.key !== "Escape") return;
+        // The live viewer sits above the settings sheet: Escape first
+        // leaves the viewer, a second Escape closes Settings.
+        if (remoteStreamOpen) {
+            closeRemoteStream();
+            return;
+        }
+        if (settingsScreen.style.display !== "none") closeSettings();
     });
 
     // --- QR scanner (mobile only) ---
@@ -1538,6 +1663,1820 @@
         if (input) input.value = tok; // after openPairScreen: it clears the field
         pairFromLink = true;
     })();
+
+    // --- Remote access: PC code, live info, screenshots, uploads --------
+    // A phone unlocks with the code shown in the desktop app (the
+    // Remote page in its side navigation). The server hands back a
+    // scoped remote token that opens
+    // ONLY the /api/remote/* routes: it never unlocks Send or Download,
+    // and rotating the code on the PC invalidates it.
+    var RTOKEN_KEY = "opendrop_remote";
+    var rtoken = storeRead(RTOKEN_KEY) || "";
+    var remotePollTimer = 0;
+    var remotePollBusy = false;
+    var remoteInfo = null;
+    var remoteMonitorsSig = "";
+    var remoteDestSig = "";
+    var remoteSelected = null;      // null until the first info arrives
+    var remoteShotUrl = "";
+    var remoteShotBusy = false;
+    var remoteUploading = false;
+    // Live screen viewer: one monitor mirrored as an MJPEG feed; the
+    // optional recording is drawn into a canvas and captured with the
+    // browser's MediaRecorder (no audio, stays on the phone).
+    var remoteStreamOpen = false;
+    // Bumped on every open/close so a late screenshot or upload reply
+    // from a previous viewer can never touch a newly opened one.
+    var remoteStreamSession = 0;
+    var remoteStreamMonitor = 0;
+    var remoteStreamExpectFeed = false;
+    var remoteStreamReviewMode = "";    // "" | "shot" | "recording" | "error"
+    var remoteStreamCapture = null;     // { blob, name, kind }
+    var remoteStreamPreviewUrl = "";
+    var remoteStreamSending = false;
+    var remoteStreamPendingShot = false;
+    var remoteStreamBarOpen = false;
+    var remoteStreamBarTimer = 0;
+    var remoteStreamFlashTimer = 0;
+    var remoteStreamRecorder = null;
+    var remoteStreamRecState = "idle";  // idle | recording | stopping
+    var remoteStreamRecChunks = [];
+    var remoteStreamRecMime = "";
+    var remoteStreamRecStartedAt = 0;
+    var remoteStreamRecTimer = 0;
+    var remoteStreamRecFailed = false;
+    var remoteStreamCanvas = null;
+    var remoteStreamCanvasStream = null;
+    var remoteStreamDrawRaf = 0;
+    // Smaller slices than the desktop upload: mobile networks and the
+    // server's part rate limiter prefer steady moderate chunks.
+    var REMOTE_SLICE_SIZE = 4 * 1024 * 1024;
+
+    var remLock = document.getElementById("remote-lock");
+    var remPanel = document.getElementById("remote-panel");
+    var remCodeInput = document.getElementById("remote-code-input");
+    var btnRemoteUnlock = document.getElementById("btn-remote-unlock");
+    var remError = document.getElementById("remote-error");
+    var remHost = document.getElementById("remote-host");
+    var remOs = document.getElementById("remote-os");
+    var remVersion = document.getElementById("remote-version");
+    var remUptime = document.getElementById("remote-uptime");
+    var remAddress = document.getElementById("remote-address");
+    var remMonitors = document.getElementById("remote-monitors");
+    var remShotStatus = document.getElementById("remote-shot-status");
+    var remShotWrap = document.getElementById("remote-shot-wrap");
+    var remShot = document.getElementById("remote-shot");
+    var remShotSave = document.getElementById("remote-shot-save");
+    var remDestinations = document.getElementById("remote-destinations");
+    var remFileInput = document.getElementById("remote-file-input");
+    var remFileName = document.getElementById("remote-file-name");
+    var btnRemoteUpload = document.getElementById("btn-remote-upload");
+    var remProgress = document.getElementById("remote-progress");
+    var remProgressBar = document.getElementById("remote-progress-bar");
+    var remUploadStatus = document.getElementById("remote-upload-status");
+    var btnRemoteDisconnect = document.getElementById("btn-remote-disconnect");
+    var shellEl = document.getElementById("shell");
+    var navHome = document.getElementById("nav-home");
+    var navRemote = document.getElementById("nav-remote");
+    var pageHome = document.getElementById("page-home");
+    var pageRemote = document.getElementById("page-remote");
+    var currentPage = "home";
+    var remStream = document.getElementById("remote-stream");
+    var remStreamImg = document.getElementById("remote-stream-img");
+    var remStreamLiveText = document.getElementById("remote-stream-live-text");
+    var remStreamRec = document.getElementById("remote-stream-rec");
+    var remStreamRecTime = document.getElementById("remote-stream-rec-time");
+    var remStreamArrow = document.getElementById("remote-stream-arrow");
+    var remStreamBar = document.getElementById("remote-stream-bar");
+    var btnStreamShot = document.getElementById("btn-stream-shot");
+    var btnStreamRec = document.getElementById("btn-stream-rec");
+    var btnStreamClose = document.getElementById("btn-stream-close");
+    var remReview = document.getElementById("remote-review");
+    var remReviewTitle = document.getElementById("remote-review-title");
+    var remReviewStatus = document.getElementById("remote-review-status");
+    var remReviewShot = document.getElementById("remote-review-shot");
+    var remReviewVideo = document.getElementById("remote-review-video");
+    var remReviewDests = document.getElementById("remote-review-dests");
+    var remReviewProgress = document.getElementById("remote-review-progress");
+    var remReviewProgressBar = document.getElementById("remote-review-progress-bar");
+    var btnStreamSend = document.getElementById("btn-stream-send");
+    var btnStreamResume = document.getElementById("btn-stream-resume");
+    var btnStreamReviewClose = document.getElementById("btn-stream-review-close");
+    var remStreamDestinations = document.getElementById("remote-stream-destinations");
+
+    function showRemoteError(message) {
+        remError.textContent = message || "";
+        remError.style.display = message ? "" : "none";
+    }
+
+    function showRemoteUploadStatus(message, isError) {
+        remUploadStatus.textContent = message || "";
+        remUploadStatus.style.display = message ? "" : "none";
+        remUploadStatus.classList.toggle("error", !!isError);
+    }
+
+    function normalizeRemoteCode(value) {
+        var raw = String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        return raw.slice(0, 8);
+    }
+
+    function remoteFormatUptime(seconds) {
+        var s = Math.max(0, Math.floor(Number(seconds) || 0));
+        var d = Math.floor(s / 86400);
+        var h = Math.floor((s % 86400) / 3600);
+        var m = Math.floor((s % 3600) / 60);
+        if (d > 0) return d + "d " + h + "h";
+        if (h > 0) return h + "h " + (m < 10 ? "0" : "") + m + "m";
+        if (m > 0) return m + "m " + (s % 60) + "s";
+        return s + "s";
+    }
+
+    function stopRemotePolling() {
+        if (remotePollTimer) {
+            window.clearInterval(remotePollTimer);
+            remotePollTimer = 0;
+        }
+    }
+
+    function startRemotePolling() {
+        if (remotePollTimer) return;
+        refreshRemoteInfo();
+        remotePollTimer = window.setInterval(function () {
+            if (!document.hidden) refreshRemoteInfo();
+        }, 2500);
+    }
+
+    function remoteExpired() {
+        closeRemoteStream();
+        rtoken = "";
+        storeForget(RTOKEN_KEY);
+        remoteInfo = null;
+        syncRemotePage();
+        showRemoteError(t("remote.expired"));
+    }
+
+    // Remote is a top-level page reached from the side navigation, not a
+    // Settings tab. Polling runs only while that page is active.
+    function syncRemotePage() {
+        if (!remLock || !remPanel) return;
+        if (rtoken) {
+            remLock.style.display = "none";
+            remPanel.style.display = "";
+            if (currentPage === "remote") startRemotePolling();
+            else stopRemotePolling();
+        } else {
+            remLock.style.display = "";
+            remPanel.style.display = "none";
+            stopRemotePolling();
+        }
+    }
+
+    function switchPage(name) {
+        currentPage = name === "remote" ? "remote" : "home";
+        var onRemote = currentPage === "remote";
+        if (shellEl) shellEl.classList.toggle("remote-active", onRemote);
+        if (navHome) {
+            navHome.classList.toggle("active", !onRemote);
+            if (onRemote) navHome.removeAttribute("aria-current");
+            else navHome.setAttribute("aria-current", "page");
+        }
+        if (navRemote) {
+            navRemote.classList.toggle("active", onRemote);
+            if (onRemote) navRemote.setAttribute("aria-current", "page");
+            else navRemote.removeAttribute("aria-current");
+        }
+        if (pageHome) pageHome.style.display = onRemote ? "none" : "";
+        if (pageRemote) pageRemote.style.display = onRemote ? "" : "none";
+        if (onRemote) syncRemotePage();
+        else stopRemotePolling();
+    }
+
+    function remoteDestIds() {
+        var ids = [];
+        if (!remoteSelected) return ids;
+        for (var key in remoteSelected) {
+            if (remoteSelected[key] === true) ids.push(Number(key));
+        }
+        return ids;
+    }
+
+    function showStreamReviewStatus(message, isError) {
+        if (!remReviewStatus) return;
+        remReviewStatus.textContent = message || "";
+        remReviewStatus.style.display = message ? "" : "none";
+        remReviewStatus.classList.toggle("error", !!isError);
+    }
+
+    function syncRemoteDestChecks() {
+        var containers = [remDestinations, remStreamDestinations];
+        for (var c = 0; c < containers.length; c++) {
+            if (!containers[c]) continue;
+            var boxes = containers[c].querySelectorAll("input[type=checkbox]");
+            for (var j = 0; j < boxes.length; j++) {
+                boxes[j].checked = !!(remoteSelected && remoteSelected[boxes[j].value] === true);
+            }
+        }
+    }
+
+    function onRemoteDestToggle(box, dest, maxDest) {
+        if (!remoteSelected) remoteSelected = {};
+        if (box.checked) {
+            var ids = remoteDestIds();
+            if (ids.length >= maxDest) {
+                box.checked = false;
+                showRemoteUploadStatus(t("remote.maxSelected"), true);
+                showStreamReviewStatus(t("remote.maxSelected"), true);
+                syncRemoteDestChecks();
+                return;
+            }
+            remoteSelected[String(dest.id)] = true;
+        } else {
+            delete remoteSelected[String(dest.id)];
+        }
+        showRemoteUploadStatus("", false);
+        showStreamReviewStatus("", false);
+        syncRemoteDestChecks();
+    }
+
+    function buildRemoteDestRow(dest, maxDest) {
+        var row = document.createElement("label");
+        row.className = "remote-dest-row" + (dest.available ? "" : " unavailable");
+        var box = document.createElement("input");
+        box.type = "checkbox";
+        box.value = String(dest.id);
+        box.disabled = !dest.available;
+        box.addEventListener("change", function () {
+            onRemoteDestToggle(box, dest, maxDest);
+        });
+        var text = document.createElement("span");
+        text.className = "remote-dest-name";
+        text.textContent = dest.name;
+        var sub = document.createElement("span");
+        sub.className = "remote-dest-sub";
+        sub.textContent = dest.available
+            ? (dest.parent || "")
+            : t("remote.folderUnavailable");
+        row.appendChild(box);
+        row.appendChild(text);
+        row.appendChild(sub);
+        return row;
+    }
+
+    function renderRemoteDestinations(destinations, maxDest) {
+        var sig = JSON.stringify([destinations, maxDest]);
+        if (sig !== remoteDestSig) {
+            remoteDestSig = sig;
+            if (remDestinations) remDestinations.innerHTML = "";
+            if (remStreamDestinations) remStreamDestinations.innerHTML = "";
+            for (var i = 0; i < destinations.length; i++) {
+                if (remDestinations) {
+                    remDestinations.appendChild(buildRemoteDestRow(destinations[i], maxDest));
+                }
+                if (remStreamDestinations) {
+                    remStreamDestinations.appendChild(buildRemoteDestRow(destinations[i], maxDest));
+                }
+            }
+        }
+        syncRemoteDestChecks();
+    }
+
+    function renderRemoteInfo(info) {
+        remoteInfo = info;
+        remHost.textContent = info.hostname || "";
+        remOs.textContent = info.platform || "";
+        remVersion.textContent = info.version || "";
+        remUptime.textContent = remoteFormatUptime(info.uptime_seconds);
+        remAddress.textContent = (info.ip || "") + ":" + (info.port || "");
+
+        var monitors = info.monitors || [];
+        var sig = JSON.stringify(monitors);
+        if (sig !== remoteMonitorsSig) {
+            remoteMonitorsSig = sig;
+            remMonitors.innerHTML = "";
+            for (var i = 0; i < monitors.length; i++) {
+                (function (mon) {
+                    var row = document.createElement("div");
+                    row.className = "remote-monitor-row";
+                    var btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "remote-monitor-btn";
+                    btn.setAttribute("aria-label", t("remote.capture", String(mon.id)));
+                    var num = document.createElement("span");
+                    num.className = "remote-monitor-num";
+                    num.textContent = String(mon.id);
+                    var body = document.createElement("span");
+                    body.className = "remote-monitor-body";
+                    var title = document.createElement("span");
+                    title.className = "remote-monitor-title";
+                    title.textContent = t("remote.capture", String(mon.id));
+                    var meta = document.createElement("span");
+                    meta.className = "remote-monitor-meta";
+                    var bits = [];
+                    if (mon.width && mon.height) bits.push(mon.width + " \u00d7 " + mon.height);
+                    if (mon.primary) bits.push(t("remote.primary"));
+                    meta.textContent = bits.join(" \u00b7 ");
+                    body.appendChild(title);
+                    if (meta.textContent) body.appendChild(meta);
+                    btn.appendChild(num);
+                    btn.appendChild(body);
+                    btn.addEventListener("click", function () { captureRemoteScreen(mon.id); });
+                    var live = document.createElement("button");
+                    live.type = "button";
+                    live.className = "remote-monitor-live";
+                    live.textContent = t("remote.watchLive");
+                    live.setAttribute("aria-label", t("remote.watchLiveAria", String(mon.id)));
+                    live.title = t("remote.watchLiveAria", String(mon.id));
+                    live.addEventListener("click", function () { openRemoteStream(mon.id); });
+                    row.appendChild(btn);
+                    row.appendChild(live);
+                    remMonitors.appendChild(row);
+                })(monitors[i]);
+            }
+        }
+
+        var dests = info.destinations || [];
+        var maxDest = Number(info.max_destinations) || 10;
+        if (remoteSelected === null) {
+            remoteSelected = {};
+            for (var d = 0; d < dests.length; d++) {
+                if (dests[d].available) {
+                    remoteSelected[String(dests[d].id)] = true;
+                    break;
+                }
+            }
+        } else {
+            // Drop selections whose folder disappeared or became unavailable.
+            var known = {};
+            for (var k = 0; k < dests.length; k++) {
+                if (dests[k].available) known[String(dests[k].id)] = true;
+            }
+            for (var key in remoteSelected) {
+                if (!known[key]) delete remoteSelected[key];
+            }
+        }
+        renderRemoteDestinations(dests, maxDest);
+    }
+
+    function refreshRemoteInfo() {
+        if (!rtoken || remotePollBusy) return;
+        remotePollBusy = true;
+        var asked = rtoken;
+        fetchWithTimeout("/api/remote/info?rtoken=" + encodeURIComponent(asked), null, 8000)
+            .then(function (r) {
+                if (r.status === 401 || r.status === 403) return { expired: true };
+                if (!r.ok) throw new Error("http " + r.status);
+                return r.json();
+            })
+            .then(function (data) {
+                remotePollBusy = false;
+                if (asked !== rtoken) return;       // session changed meanwhile
+                if (data && data.expired) {
+                    remoteExpired();
+                    return;
+                }
+                renderRemoteInfo(data);
+            })
+            .catch(function () {
+                remotePollBusy = false;
+                // Offline for a beat: keep the panel as-is, the next beat retries.
+            });
+    }
+
+    function remoteUnlock() {
+        var raw = normalizeRemoteCode(remCodeInput.value);
+        if (raw.length !== 8) {
+            showRemoteError(t("remote.needCode"));
+            return;
+        }
+        showRemoteError("");
+        btnRemoteUnlock.disabled = true;
+        fetchWithTimeout("/api/remote/unlock?code=" + encodeURIComponent(raw),
+            { method: "POST" }, 10000)
+            .then(function (r) {
+                return r.json().catch(function () { return null; }).then(function (data) {
+                    return { status: r.status, data: data };
+                });
+            })
+            .then(function (res) {
+                btnRemoteUnlock.disabled = false;
+                if (res.status === 200 && res.data && res.data.rtoken) {
+                    rtoken = res.data.rtoken;
+                    storeWrite(RTOKEN_KEY, rtoken);
+                    remCodeInput.value = "";
+                    showRemoteError("");
+                    syncRemotePage();
+                } else if (res.status === 403) {
+                    showRemoteError(t("remote.invalid"));
+                } else if (res.status === 429) {
+                    showRemoteError(t("remote.tooMany"));
+                } else {
+                    showRemoteError(t("remote.offline"));
+                }
+            })
+            .catch(function () {
+                btnRemoteUnlock.disabled = false;
+                showRemoteError(t("remote.offline"));
+            });
+    }
+
+    function captureRemoteScreen(monitor) {
+        if (!rtoken || remoteShotBusy) return;
+        remoteShotBusy = true;
+        remShotStatus.textContent = t("remote.capturing", String(monitor));
+        remShotStatus.classList.remove("error");
+        remShotStatus.style.display = "";
+        fetchWithTimeout("/api/remote/screenshot?rtoken=" + encodeURIComponent(rtoken) +
+            "&monitor=" + encodeURIComponent(String(monitor)), { method: "POST" }, 20000)
+            .then(function (r) {
+                if (r.status === 401 || r.status === 403) return { expired: true };
+                if (!r.ok) return { failed: r.status };
+                return r.blob().then(function (blob) { return { blob: blob }; });
+            })
+            .then(function (res) {
+                remoteShotBusy = false;
+                if (res.expired) {
+                    remShotStatus.style.display = "none";
+                    remoteExpired();
+                    return;
+                }
+                if (!res.blob || !res.blob.size) {
+                    remShotStatus.textContent = t("remote.screenError");
+                    remShotStatus.classList.add("error");
+                    return;
+                }
+                if (remoteShotUrl) {
+                    try { URL.revokeObjectURL(remoteShotUrl); } catch (e) { /* ignore */ }
+                }
+                remoteShotUrl = URL.createObjectURL(res.blob);
+                remShot.src = remoteShotUrl;
+                remShot.alt = t("remote.shotAlt", String(monitor));
+                remShotSave.href = remoteShotUrl;
+                remShotSave.setAttribute("download", "screen-" + monitor + ".png");
+                remShotStatus.style.display = "none";
+                remShotWrap.style.display = "";
+            })
+            .catch(function () {
+                remoteShotBusy = false;
+                remShotStatus.textContent = t("remote.offline");
+                remShotStatus.classList.add("error");
+            });
+    }
+
+    function remoteDestParam() {
+        var ids = remoteDestIds();
+        return ids.join(",");
+    }
+
+    function selectedRemoteFiles() {
+        var files = [];
+        if (!remFileInput.files) return files;
+        for (var i = 0; i < remFileInput.files.length; i++) files.push(remFileInput.files[i]);
+        return files;
+    }
+
+    function refreshRemoteFileLabel() {
+        var files = selectedRemoteFiles();
+        if (!files.length) {
+            remFileName.textContent = t("remote.noFile");
+            return;
+        }
+        if (files.length === 1) {
+            remFileName.textContent = files[0].name + " \u00b7 " + formatSize(files[0].size);
+            return;
+        }
+        var total = 0;
+        for (var i = 0; i < files.length; i++) total += files[i].size;
+        remFileName.textContent = t("remote.filesSelected", String(files.length)) +
+            " \u00b7 " + formatSize(total);
+    }
+
+    function remoteUploadErrorText(status, data) {
+        if (status === 400 && data && data.error) return String(data.error);
+        if (status === 429) return t("files.rateLimited");
+        return t("remote.uploadError") + " (" + status + ")";
+    }
+
+    // One file, chunked like the regular upload but scoped by rtoken and
+    // carrying the destination ids the phone picked. An optional
+    // onProgress(pct, name) callback redirects the progress UI (the live
+    // viewer's review sheet has its own bar).
+    function uploadRemoteFile(file, destParam, rtokenAtStart, onProgress) {
+        return new Promise(function (resolve, reject) {
+            var uploadId = makeUploadId();
+            var committed = 0;
+            var attempts = 0;
+            var resyncs = 0;
+
+            function fail(status, data) {
+                reject({ status: status, data: data });
+            }
+
+            function sendSlice() {
+                if (rtoken !== rtokenAtStart) {
+                    reject({ expired: true });
+                    return;
+                }
+                var end = Math.min(committed + REMOTE_SLICE_SIZE, file.size);
+                var isLast = end === file.size ? 1 : 0;
+                var slice = file.slice(committed, end);
+                var form = new FormData();
+                form.append("file", slice, file.name);
+
+                var xhr = new XMLHttpRequest();
+                xhr.upload.addEventListener("progress", function (e) {
+                    if (!e.lengthComputable) return;
+                    var overall = committed + e.loaded;
+                    var pct = file.size > 0
+                        ? Math.min(100, Math.round((overall / file.size) * 100))
+                        : 100;
+                    if (typeof onProgress === "function") {
+                        onProgress(pct, file.name);
+                        return;
+                    }
+                    showRemoteUploadStatus(t("remote.sending", file.name, String(pct)), false);
+                    remProgress.style.display = "";
+                    remProgressBar.style.width = pct + "%";
+                });
+                xhr.addEventListener("load", function () {
+                    var resp = null;
+                    try { resp = JSON.parse(xhr.responseText); } catch (err) { resp = null; }
+                    if (xhr.status === 401 || xhr.status === 403) {
+                        reject({ expired: true });
+                        return;
+                    }
+                    if (xhr.status === 409) {
+                        resyncs++;
+                        if (resyncs >= 3) {
+                            fail(409, resp);
+                            return;
+                        }
+                        committed = (resp && typeof resp.size === "number") ? resp.size : 0;
+                        sendSlice();
+                        return;
+                    }
+                    if (xhr.status === 200 && resp && resp.success) {
+                        attempts = 0;
+                        resyncs = 0;
+                        if (isLast) {
+                            resolve(resp);
+                            return;
+                        }
+                        if (typeof resp.size !== "number") {
+                            fail(200, resp);
+                            return;
+                        }
+                        committed = resp.size;
+                        sendSlice();
+                        return;
+                    }
+                    var retryable = xhr.status === 400 || xhr.status === 408 ||
+                        xhr.status === 429 || xhr.status >= 500;
+                    if (retryable && attempts < 3) {
+                        attempts++;
+                        setTimeout(sendSlice, xhr.status === 429 ? 3000 : 1000);
+                        return;
+                    }
+                    fail(xhr.status, resp);
+                });
+                xhr.addEventListener("error", function () {
+                    if (attempts < 3) {
+                        attempts++;
+                        setTimeout(sendSlice, 1000);
+                        return;
+                    }
+                    reject({ network: true });
+                });
+                xhr.open("POST", "/api/remote/upload?rtoken=" + encodeURIComponent(rtokenAtStart) +
+                    "&upload=" + uploadId +
+                    "&name=" + encodeURIComponent(file.name) +
+                    "&offset=" + committed +
+                    "&total=" + file.size +
+                    "&last=" + isLast +
+                    "&dest=" + encodeURIComponent(destParam));
+                xhr.send(form);
+            }
+            sendSlice();
+        });
+    }
+
+    function startRemoteUpload() {
+        if (!rtoken || remoteUploading) return;
+        var files = selectedRemoteFiles();
+        if (!files.length) {
+            showRemoteUploadStatus(t("remote.chooseFile"), true);
+            return;
+        }
+        var destParam = remoteDestParam();
+        if (!destParam) {
+            showRemoteUploadStatus(t("remote.chooseOne"), true);
+            return;
+        }
+        remoteUploading = true;
+        btnRemoteUpload.disabled = true;
+        showRemoteUploadStatus("", false);
+        remProgress.style.display = "";
+        remProgressBar.style.width = "0%";
+        var tokenAtStart = rtoken;
+        var copies = 0;
+        var index = 0;
+
+        function next() {
+            if (index >= files.length) {
+                remoteUploading = false;
+                btnRemoteUpload.disabled = false;
+                remProgressBar.style.width = "100%";
+                showRemoteUploadStatus(t("remote.sent", String(copies)), false);
+                return;
+            }
+            var file = files[index++];
+            remProgressBar.style.width = "0%";
+            showRemoteUploadStatus(t("remote.sending", file.name, "0"), false);
+            uploadRemoteFile(file, destParam, tokenAtStart)
+                .then(function (resp) {
+                    copies += (resp.destinations && resp.destinations.length) || 1;
+                    next();
+                })
+                .catch(function (err) {
+                    remoteUploading = false;
+                    btnRemoteUpload.disabled = false;
+                    remProgress.style.display = "none";
+                    var errStatus = err && err.status;
+                    if (err && err.expired) {
+                        remoteExpired();
+                    } else if (err && err.network) {
+                        showRemoteUploadStatus(t("remote.offline"), true);
+                    } else if (errStatus === 401 || errStatus === 403) {
+                        remoteExpired();
+                    } else {
+                        showRemoteUploadStatus(
+                            remoteUploadErrorText(errStatus, err && err.data), true);
+                    }
+                });
+        }
+        next();
+    }
+
+    // --- Live screen viewer -------------------------------------------
+    function streamTimestamp() {
+        var d = new Date();
+        var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+        return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" +
+            pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+    }
+
+    function streamFeedUrl(monitor, hq) {
+        return "/api/remote/stream?rtoken=" + encodeURIComponent(rtoken) +
+            "&monitor=" + encodeURIComponent(String(monitor)) +
+            (hq ? "&hq=1" : "") +
+            "&t=" + Date.now();
+    }
+
+    function flashStreamLiveText(message) {
+        if (!remStreamLiveText) return;
+        remStreamLiveText.textContent = message;
+        if (remoteStreamFlashTimer) window.clearTimeout(remoteStreamFlashTimer);
+        remoteStreamFlashTimer = window.setTimeout(function () {
+            remoteStreamFlashTimer = 0;
+            if (remoteStreamOpen && !remoteStreamReviewMode) {
+                remStreamLiveText.textContent = t("remote.live");
+            }
+        }, 2800);
+    }
+
+    function setStreamBarOpen(open) {
+        remoteStreamBarOpen = !!open;
+        if (remStreamBar) remStreamBar.classList.toggle("hidden", !remoteStreamBarOpen);
+        if (remStream) remStream.classList.toggle("bar-open", remoteStreamBarOpen);
+        if (remStreamArrow) {
+            remStreamArrow.setAttribute("aria-expanded", remoteStreamBarOpen ? "true" : "false");
+            var label = t(remoteStreamBarOpen ? "remote.hideControls" : "remote.showControls");
+            remStreamArrow.setAttribute("aria-label", label);
+            remStreamArrow.title = label;
+            var glyph = remStreamArrow.querySelector(".remote-stream-arrow-glyph");
+            if (glyph) glyph.innerHTML = remoteStreamBarOpen ? "&#8250;" : "&#8249;";
+        }
+    }
+
+    function clearStreamBarTimer() {
+        if (remoteStreamBarTimer) {
+            window.clearTimeout(remoteStreamBarTimer);
+            remoteStreamBarTimer = 0;
+        }
+    }
+
+    function scheduleStreamBarHide() {
+        clearStreamBarTimer();
+        if (!remoteStreamOpen || remoteStreamReviewMode) return;
+        remoteStreamBarTimer = window.setTimeout(function () {
+            remoteStreamBarTimer = 0;
+            if (remoteStreamOpen && !remoteStreamReviewMode) setStreamBarOpen(false);
+        }, 4500);
+    }
+
+    function toggleStreamBar() {
+        if (!remoteStreamOpen || remoteStreamReviewMode) return;
+        setStreamBarOpen(!remoteStreamBarOpen);
+        if (remoteStreamBarOpen) scheduleStreamBarHide();
+        else clearStreamBarTimer();
+    }
+
+    function startRemoteStreamFeed(hq) {
+        if (!remoteStreamOpen || !remStreamImg) return;
+        remoteStreamExpectFeed = true;
+        if (remStreamLiveText) remStreamLiveText.textContent = t("remote.live");
+        remStreamImg.src = streamFeedUrl(remoteStreamMonitor, !!hq);
+    }
+
+    function stopRemoteStreamFeed() {
+        remoteStreamExpectFeed = false;
+        if (remStreamImg) remStreamImg.removeAttribute("src");
+    }
+
+    function updateStreamControlLabels() {
+        if (!btnStreamRec) return;
+        var recording = remoteStreamRecState === "recording";
+        var label = t(recording ? "remote.stopRecord" : "remote.record");
+        btnStreamRec.setAttribute("aria-label", label);
+        btnStreamRec.title = label;
+        btnStreamRec.classList.toggle("recording", recording);
+        btnStreamRec.disabled = remoteStreamRecState !== "idle" &&
+            remoteStreamRecState !== "recording";
+        if (btnStreamShot) {
+            btnStreamShot.disabled = remoteStreamRecState !== "idle" || remoteStreamPendingShot;
+        }
+    }
+
+    function streamRecordElapsed() {
+        if (!remoteStreamRecStartedAt) return "00:00";
+        var s = Math.max(0, Math.floor((Date.now() - remoteStreamRecStartedAt) / 1000));
+        var m = Math.floor(s / 60);
+        var ss = s % 60;
+        return (m < 10 ? "0" : "") + m + ":" + (ss < 10 ? "0" : "") + ss;
+    }
+
+    function updateStreamRecTimer() {
+        if (remStreamRecTime) remStreamRecTime.textContent = streamRecordElapsed();
+    }
+
+    function stopStreamDrawLoop() {
+        if (remoteStreamDrawRaf) {
+            window.cancelAnimationFrame(remoteStreamDrawRaf);
+            remoteStreamDrawRaf = 0;
+        }
+    }
+
+    function startStreamDrawLoop() {
+        if (remoteStreamDrawRaf) return;
+        var draw = function () {
+            remoteStreamDrawRaf = window.requestAnimationFrame(draw);
+            if (!remoteStreamCanvas || !remStreamImg) return;
+            if (!remStreamImg.complete || !remStreamImg.naturalWidth || !remStreamImg.naturalHeight) return;
+            var cw = remStreamImg.naturalWidth;
+            var ch = remStreamImg.naturalHeight;
+            if (remoteStreamCanvas.width !== cw || remoteStreamCanvas.height !== ch) {
+                remoteStreamCanvas.width = cw;
+                remoteStreamCanvas.height = ch;
+            }
+            var ctx = remoteStreamCanvas.getContext("2d");
+            if (!ctx) return;
+            try {
+                ctx.drawImage(remStreamImg, 0, 0, cw, ch);
+            } catch (e) {
+                /* frame not ready */
+            }
+        };
+        remoteStreamDrawRaf = window.requestAnimationFrame(draw);
+    }
+
+    function pickStreamMime() {
+        if (typeof window.MediaRecorder === "undefined") return "";
+        if (typeof HTMLCanvasElement === "undefined" ||
+            typeof HTMLCanvasElement.prototype.captureStream !== "function") {
+            return "";
+        }
+        if (typeof window.MediaRecorder.isTypeSupported !== "function") return "";
+        var candidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8",
+            "video/webm", "video/mp4"];
+        for (var i = 0; i < candidates.length; i++) {
+            try {
+                if (window.MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+            } catch (e) {
+                /* try next */
+            }
+        }
+        return "";
+    }
+
+    // ---- WebM repair ------------------------------------------------
+    // MediaRecorder WebM blobs carry an unknown Segment size, no Duration
+    // in Info and no Cues. Players then show no usable timeline and grey
+    // out the seek bar ("can watch, cannot jump"). Rebuild the tiny EBML
+    // header around the existing clusters, in memory, with a finite
+    // Duration, a SeekHead and one CuePoint per cluster.
+    var WEBM_BYTES = {
+        ebml: [0x1a, 0x45, 0xdf, 0xa3],
+        segment: [0x18, 0x53, 0x80, 0x67],
+        seekHead: [0x11, 0x4d, 0x9b, 0x74],
+        info: [0x15, 0x49, 0xa9, 0x66],
+        tracks: [0x16, 0x54, 0xae, 0x6b],
+        cluster: [0x1f, 0x43, 0xb6, 0x75],
+        cues: [0x1c, 0x53, 0xbb, 0x6b],
+        seek: [0x4d, 0xbb],
+        seekId: [0x53, 0xab],
+        seekPos: [0x53, 0xac],
+        timecodeScale: [0x2a, 0xd7, 0xb1],
+        duration: [0x44, 0x89],
+        timecode: [0xe7],
+        trackEntry: [0xae],
+        trackNumber: [0xd7],
+        cuePoint: [0xbb],
+        cueTime: [0xb3],
+        cueTrackPositions: [0xb7],
+        cueTrack: [0xf7],
+        cueClusterPos: [0xf1]
+    };
+    var WEBM_NUM = {
+        ebml: 0x1a45dfa3,
+        segment: 0x18538067,
+        seekHead: 0x114d9b74,
+        info: 0x1549a966,
+        tracks: 0x1654ae6b,
+        cluster: 0x1f43b675,
+        cues: 0x1c53bb6b,
+        timecodeScale: 0x2ad7b1,
+        duration: 0x4489,
+        timecode: 0xe7,
+        simpleBlock: 0xa3,
+        trackEntry: 0xae,
+        trackNumber: 0xd7
+    };
+
+    function webmReadVint(data, pos) {
+        var first = data[pos];
+        if (!first) return null;
+        var len = 1;
+        var mask = 0x80;
+        while (len <= 8 && !(first & mask)) {
+            mask >>= 1;
+            len++;
+        }
+        if (len > 8) return null;
+        var value = first & (mask - 1);
+        var allOnes = value === (mask - 1);
+        for (var i = 1; i < len; i++) {
+            var b = data[pos + i];
+            if (b !== 0xff) allOnes = false;
+            value = value * 256 + b;
+        }
+        return { length: len, value: value, unknown: allOnes };
+    }
+
+    function webmReadId(data, pos) {
+        var first = data[pos];
+        if (!first) return null;
+        var len = 1;
+        var mask = 0x80;
+        while (len <= 4 && !(first & mask)) {
+            mask >>= 1;
+            len++;
+        }
+        if (len > 4) return null;
+        var value = 0;
+        for (var i = 0; i < len; i++) value = value * 256 + data[pos + i];
+        return { value: value, length: len };
+    }
+
+    function webmHeaderAt(data, pos, limit) {
+        if (pos >= limit) return null;
+        var id = webmReadId(data, pos);
+        if (!id || pos + id.length >= limit) return null;
+        var size = webmReadVint(data, pos + id.length);
+        if (!size) return null;
+        var dataStart = pos + id.length + size.length;
+        if (dataStart > limit) return null;
+        var end = size.unknown ? limit : dataStart + size.value;
+        if (end > limit) return null;
+        return {
+            id: id.value,
+            start: pos,
+            dataStart: dataStart,
+            end: end,
+            size: size.value,
+            unknown: size.unknown
+        };
+    }
+
+    function webmReadUint(data, start, end) {
+        var v = 0;
+        for (var i = start; i < end; i++) v = v * 256 + data[i];
+        return v;
+    }
+
+    function webmConcat(parts) {
+        var total = 0;
+        for (var i = 0; i < parts.length; i++) total += parts[i].length;
+        var out = new Uint8Array(total);
+        var off = 0;
+        for (var j = 0; j < parts.length; j++) {
+            out.set(parts[j], off);
+            off += parts[j].length;
+        }
+        return out;
+    }
+
+    function webmSizeBytes(value, fixedLen) {
+        var len = fixedLen || 1;
+        if (!fixedLen) {
+            while (len < 8 && value >= Math.pow(2, 7 * len) - 1) len++;
+        }
+        var out = new Uint8Array(len);
+        var v = Math.floor(value);
+        for (var i = len - 1; i >= 0; i--) {
+            out[i] = v % 256;
+            v = Math.floor(v / 256);
+        }
+        out[0] = out[0] | (0x80 >> (len - 1));
+        return out;
+    }
+
+    function webmUintBytes(value, fixedLen) {
+        var len = fixedLen || 1;
+        var v = Math.floor(value);
+        if (!fixedLen) {
+            var probe = v;
+            while (probe >= 256 && len < 8) {
+                len++;
+                probe = Math.floor(probe / 256);
+            }
+        }
+        var out = new Uint8Array(len);
+        var cur = v;
+        for (var i = len - 1; i >= 0; i--) {
+            out[i] = cur % 256;
+            cur = Math.floor(cur / 256);
+        }
+        return out;
+    }
+
+    function webmElem(idBytes, payload) {
+        var size = webmSizeBytes(payload.length);
+        var out = new Uint8Array(idBytes.length + size.length + payload.length);
+        out.set(idBytes, 0);
+        out.set(size, idBytes.length);
+        out.set(payload, idBytes.length + size.length);
+        return out;
+    }
+
+    function webmUintElem(idBytes, value, fixedLen) {
+        return webmElem(idBytes, webmUintBytes(value, fixedLen));
+    }
+
+    function webmFloat64Elem(idBytes, value) {
+        var bytes = new Uint8Array(8);
+        new DataView(bytes.buffer).setFloat64(0, value, false);
+        return webmElem(idBytes, bytes);
+    }
+
+    function webmClusterEnd(data, start, end) {
+        var pos = start;
+        while (pos < end) {
+            var h = webmHeaderAt(data, pos, end);
+            if (!h) return end;
+            if (h.id === WEBM_NUM.cluster ||
+                h.id === WEBM_NUM.cues ||
+                h.id === WEBM_NUM.seekHead) {
+                return pos;
+            }
+            if (h.unknown || h.end <= pos) return end;
+            pos = h.end;
+        }
+        return end;
+    }
+
+    function webmClusterInfo(data, start, end) {
+        var timecode = 0;
+        var maxTs = 0;
+        var pos = start;
+        while (pos < end) {
+            var h = webmHeaderAt(data, pos, end);
+            if (!h || h.unknown || h.end <= pos) break;
+            if (h.id === WEBM_NUM.timecode) {
+                timecode = webmReadUint(data, h.dataStart, h.end);
+            } else if (h.id === WEBM_NUM.simpleBlock) {
+                var track = webmReadVint(data, h.dataStart);
+                if (track && h.dataStart + track.length + 2 <= h.end) {
+                    var at = h.dataStart + track.length;
+                    var rel = (data[at] << 8) | data[at + 1];
+                    if (rel & 0x8000) rel -= 0x10000;
+                    var ts = timecode + rel;
+                    if (ts > maxTs) maxTs = ts;
+                }
+            }
+            pos = h.end;
+        }
+        if (maxTs < timecode) maxTs = timecode;
+        return { timecode: timecode, maxTs: maxTs };
+    }
+
+    function webmTrackNumber(data, el) {
+        if (!el) return 1;
+        var pos = el.dataStart;
+        while (pos < el.end) {
+            var h = webmHeaderAt(data, pos, el.end);
+            if (!h || h.unknown || h.end <= pos) break;
+            if (h.id === WEBM_NUM.trackEntry) {
+                var inner = h.dataStart;
+                while (inner < h.end) {
+                    var kh = webmHeaderAt(data, inner, h.end);
+                    if (!kh || kh.unknown || kh.end <= inner) break;
+                    if (kh.id === WEBM_NUM.trackNumber) {
+                        return webmReadUint(data, kh.dataStart, kh.end) || 1;
+                    }
+                    inner = kh.end;
+                }
+                return 1;
+            }
+            pos = h.end;
+        }
+        return 1;
+    }
+
+    function webmBuildSeekHead(infoOff, tracksOff, cuesOff) {
+        var defs = [
+            [WEBM_BYTES.info, infoOff],
+            [WEBM_BYTES.tracks, tracksOff],
+            [WEBM_BYTES.cues, cuesOff]
+        ];
+        var seeks = [];
+        for (var i = 0; i < defs.length; i++) {
+            var body = webmConcat([
+                webmElem(WEBM_BYTES.seekId, new Uint8Array(defs[i][0])),
+                webmUintElem(WEBM_BYTES.seekPos, defs[i][1], 4)
+            ]);
+            seeks.push(webmElem(WEBM_BYTES.seek, body));
+        }
+        return webmElem(WEBM_BYTES.seekHead, webmConcat(seeks));
+    }
+
+    function webmBlobToArrayBuffer(blob) {
+        if (typeof blob.arrayBuffer === "function") return blob.arrayBuffer();
+        return new window.Promise(function (resolve, reject) {
+            var reader = new window.FileReader();
+            reader.onload = function () { resolve(reader.result); };
+            reader.onerror = function () { reject(reader.error || new Error("read failed")); };
+            reader.readAsArrayBuffer(blob);
+        });
+    }
+
+    function fixWebmDuration(blob, elapsedMs) {
+        return webmBlobToArrayBuffer(blob).then(function (buffer) {
+            var data = new Uint8Array(buffer);
+            var ebml = webmHeaderAt(data, 0, data.length);
+            if (!ebml || ebml.id !== WEBM_NUM.ebml || ebml.unknown) {
+                throw new Error("not webm");
+            }
+            var segment = webmHeaderAt(data, ebml.end, data.length);
+            if (!segment || segment.id !== WEBM_NUM.segment) throw new Error("no segment");
+            var segEnd = segment.unknown ? data.length : segment.end;
+            var infoEl = null;
+            var tracksEl = null;
+            var clusters = [];
+            var pos = segment.dataStart;
+            while (pos < segEnd) {
+                var h = webmHeaderAt(data, pos, segEnd);
+                if (!h) break;
+                if (h.id === WEBM_NUM.cluster) {
+                    var payloadStart = h.dataStart;
+                    var payloadEnd = h.unknown
+                        ? webmClusterEnd(data, payloadStart, segEnd)
+                        : h.end;
+                    var ci = webmClusterInfo(data, payloadStart, payloadEnd);
+                    clusters.push({
+                        start: payloadStart,
+                        end: payloadEnd,
+                        timecode: ci.timecode,
+                        maxTs: ci.maxTs
+                    });
+                    pos = payloadEnd > pos ? payloadEnd : segEnd;
+                    continue;
+                }
+                if (h.unknown || h.end <= pos) break;
+                if (h.id === WEBM_NUM.info) infoEl = h;
+                else if (h.id === WEBM_NUM.tracks) tracksEl = h;
+                pos = h.end;
+            }
+            if (!infoEl || !tracksEl || !clusters.length) throw new Error("incomplete webm");
+
+            var scale = 1000000;
+            var infoParts = [];
+            var ipos = infoEl.dataStart;
+            while (ipos < infoEl.end) {
+                var ih = webmHeaderAt(data, ipos, infoEl.end);
+                if (!ih || ih.unknown || ih.end <= ipos) break;
+                if (ih.id === WEBM_NUM.timecodeScale) {
+                    scale = webmReadUint(data, ih.dataStart, ih.end) || scale;
+                }
+                if (ih.id !== WEBM_NUM.duration) {
+                    infoParts.push(data.subarray(ih.start, ih.end));
+                }
+                ipos = ih.end;
+            }
+            var maxTs = 0;
+            for (var c = 0; c < clusters.length; c++) {
+                if (clusters[c].maxTs > maxTs) maxTs = clusters[c].maxTs;
+            }
+            var elapsedTicks = (Number(elapsedMs) || 0) * 1000000 / scale;
+            var contentTicks = maxTs + 1 + 33 * 1000000 / scale;
+            var durationTicks = Math.max(elapsedTicks, contentTicks);
+            infoParts.push(webmFloat64Elem(WEBM_BYTES.duration, durationTicks));
+            var infoElem = webmElem(WEBM_BYTES.info, webmConcat(infoParts));
+            var tracksElem = data.subarray(tracksEl.start, tracksEl.end);
+
+            var clusterElems = [];
+            var clusterOffsets = [];
+            for (var k = 0; k < clusters.length; k++) {
+                var payload = data.subarray(clusters[k].start, clusters[k].end);
+                clusterElems.push(webmElem(WEBM_BYTES.cluster, payload));
+                clusterOffsets.push(0);
+            }
+
+            // SeekHead size is constant: fixed 4-byte positions, three entries.
+            var seekHeadLen = webmBuildSeekHead(0, 0, 0).length;
+            var infoOff = seekHeadLen;
+            var tracksOff = infoOff + infoElem.length;
+            var clustersOff = tracksOff + tracksElem.length;
+            var running = clustersOff;
+            for (var m = 0; m < clusterElems.length; m++) {
+                clusterOffsets[m] = running;
+                running += clusterElems[m].length;
+            }
+            var cuesOff = running;
+            var seekHead = webmBuildSeekHead(infoOff, tracksOff, cuesOff);
+            if (seekHead.length !== seekHeadLen) throw new Error("seekhead shifted");
+
+            var trackNo = webmTrackNumber(data, tracksEl);
+            var cuePoints = [];
+            for (var q = 0; q < clusters.length; q++) {
+                var posBody = webmConcat([
+                    webmUintElem(WEBM_BYTES.cueTrack, trackNo),
+                    webmUintElem(WEBM_BYTES.cueClusterPos, clusterOffsets[q])
+                ]);
+                cuePoints.push(webmElem(WEBM_BYTES.cuePoint, webmConcat([
+                    webmUintElem(WEBM_BYTES.cueTime, clusters[q].timecode),
+                    webmElem(WEBM_BYTES.cueTrackPositions, posBody)
+                ])));
+            }
+            var cuesElem = webmElem(WEBM_BYTES.cues, webmConcat(cuePoints));
+
+            var segPayload = webmConcat([seekHead, infoElem, tracksElem]
+                .concat(clusterElems, [cuesElem]));
+            var segHeader = webmConcat([
+                new Uint8Array(WEBM_BYTES.segment),
+                webmSizeBytes(segPayload.length, 8)
+            ]);
+            var out = webmConcat([
+                data.subarray(0, segment.start),
+                segHeader,
+                segPayload
+            ]);
+            return new Blob([out], { type: "video/webm" });
+        });
+    }
+
+    function releaseStreamRecorder() {
+        if (remoteStreamRecTimer) {
+            window.clearInterval(remoteStreamRecTimer);
+            remoteStreamRecTimer = 0;
+        }
+        stopStreamDrawLoop();
+        if (remoteStreamCanvasStream) {
+            try {
+                var tracks = remoteStreamCanvasStream.getTracks ? remoteStreamCanvasStream.getTracks() : [];
+                for (var i = 0; i < tracks.length; i++) {
+                    try { tracks[i].stop(); } catch (e) { /* ignore */ }
+                }
+            } catch (e) {
+                /* ignore */
+            }
+        }
+        remoteStreamCanvasStream = null;
+        remoteStreamCanvas = null;
+        remoteStreamRecorder = null;
+        remoteStreamRecState = "idle";
+        remoteStreamRecStartedAt = 0;
+    }
+
+    function finishRecordingReview(blob, name, session) {
+        if (session !== remoteStreamSession || !remoteStreamOpen || remoteStreamReviewMode) return;
+        remoteStreamRecState = "idle";
+        updateStreamControlLabels();
+        enterStreamReview("recording", blob, name);
+    }
+
+    function finishRemoteRecording() {
+        var failed = remoteStreamRecFailed;
+        var chunks = remoteStreamRecChunks;
+        var mime = remoteStreamRecMime;
+        var monitor = remoteStreamMonitor;
+        var session = remoteStreamSession;
+        var elapsedMs = remoteStreamRecStartedAt
+            ? Math.max(0, Date.now() - remoteStreamRecStartedAt) : 0;
+        remoteStreamRecFailed = false;
+        remoteStreamRecChunks = [];
+        releaseStreamRecorder();
+        if (remStreamRec) remStreamRec.style.display = "none";
+        if (!remoteStreamOpen || remoteStreamReviewMode) {
+            updateStreamControlLabels();
+            return;   // discarded on close
+        }
+        var blob = null;
+        if (!failed) {
+            try {
+                blob = new Blob(chunks, { type: mime || "video/webm" });
+            } catch (e) {
+                blob = null;
+            }
+        }
+        if (failed || !blob || !blob.size) {
+            updateStreamControlLabels();
+            enterStreamReview("error", null, "", t("remote.recordFailed"));
+            return;
+        }
+        remoteStreamRecState = "processing";
+        updateStreamControlLabels();
+        var ext = /mp4/i.test(blob.type || mime || "") ? "mp4" : "webm";
+        var name = "screen-" + monitor + "-" + streamTimestamp() + "." + ext;
+        if (ext !== "webm") {
+            finishRecordingReview(blob, name, session);
+            return;
+        }
+        fixWebmDuration(blob, elapsedMs)
+            .then(function (fixed) {
+                finishRecordingReview(fixed && fixed.size ? fixed : blob, name, session);
+            })
+            .catch(function () {
+                finishRecordingReview(blob, name, session);
+            });
+    }
+
+    function restorePreviewAfterRecordingFailure(message) {
+        releaseStreamRecorder();
+        updateStreamControlLabels();
+        if (remoteStreamOpen && !remoteStreamReviewMode) startRemoteStreamFeed(false);
+        flashStreamLiveText(message);
+    }
+
+    function failRemoteRecordingStart(session, message) {
+        if (session !== remoteStreamSession || !remoteStreamOpen ||
+            remoteStreamReviewMode || remoteStreamRecState !== "preparing") return;
+        restorePreviewAfterRecordingFailure(message);
+    }
+
+    function waitForStreamCleared(session) {
+        return new window.Promise(function (resolve) {
+            var started = Date.now();
+            function poll() {
+                if (session !== remoteStreamSession || !remoteStreamOpen ||
+                    remoteStreamRecState !== "preparing") { return resolve(false); }
+                if (!remStreamImg || remStreamImg.naturalWidth === 0 ||
+                    Date.now() - started > 500) return resolve(true);
+                window.setTimeout(poll, 20);
+            }
+            poll();
+        });
+    }
+
+    function waitForStreamFrame(session) {
+        return new window.Promise(function (resolve) {
+            var started = Date.now();
+            function poll() {
+                if (session !== remoteStreamSession || !remoteStreamOpen ||
+                    remoteStreamRecState !== "preparing") return resolve(false);
+                if (remStreamImg && remStreamImg.naturalWidth > 0 &&
+                    remStreamImg.naturalHeight > 0) {
+                    window.requestAnimationFrame(function () {
+                        window.requestAnimationFrame(function () {
+                            if (session !== remoteStreamSession || !remoteStreamOpen ||
+                                remoteStreamRecState !== "preparing") return resolve(false);
+                            resolve(true);
+                        });
+                    });
+                    return;
+                }
+                if (Date.now() - started > 8000) return resolve(false);
+                window.setTimeout(poll, 25);
+            }
+            poll();
+        });
+    }
+
+    function beginRemoteRecording(session) {
+        if (session !== remoteStreamSession || !remoteStreamOpen ||
+            remoteStreamReviewMode || remoteStreamRecState !== "preparing") return;
+        if (!remStreamImg || !remStreamImg.naturalWidth || !remStreamImg.naturalHeight) {
+            failRemoteRecordingStart(session, t("remote.recordFailed"));
+            return;
+        }
+        var canvas = document.createElement("canvas");
+        canvas.width = remStreamImg.naturalWidth;
+        canvas.height = remStreamImg.naturalHeight;
+        var ctx = canvas.getContext("2d");
+        if (ctx) {
+            try { ctx.drawImage(remStreamImg, 0, 0, canvas.width, canvas.height); } catch (e) { /* ignore */ }
+        }
+        var canvasStream;
+        try {
+            canvasStream = canvas.captureStream(60);
+        } catch (e) {
+            failRemoteRecordingStart(session, t("remote.recordingUnsupported"));
+            return;
+        }
+        var mime = pickStreamMime();
+        var recorder = null;
+        // The HQ feed is already 1920px-class; give the second encode
+        // enough bitrate to keep desktop text and gradients crisp.
+        var opts = { videoBitsPerSecond: 14000000, videoKeyFrameIntervalDuration: 1000 };
+        if (mime) opts.mimeType = mime;
+        try {
+            recorder = new window.MediaRecorder(canvasStream, opts);
+        } catch (e1) {
+            var opts2 = { videoBitsPerSecond: 14000000 };
+            if (mime) opts2.mimeType = mime;
+            try {
+                recorder = new window.MediaRecorder(canvasStream, opts2);
+            } catch (e2) {
+                try {
+                    recorder = mime
+                        ? new window.MediaRecorder(canvasStream, { mimeType: mime })
+                        : new window.MediaRecorder(canvasStream);
+                } catch (e3) {
+                    recorder = null;
+                }
+            }
+        }
+        if (!recorder) {
+            try {
+                var lostTracks = canvasStream.getTracks();
+                for (var ti = 0; ti < lostTracks.length; ti++) lostTracks[ti].stop();
+            } catch (e4) { /* ignore */ }
+            failRemoteRecordingStart(session, t("remote.recordingUnsupported"));
+            return;
+        }
+        remoteStreamCanvas = canvas;
+        remoteStreamCanvasStream = canvasStream;
+        remoteStreamRecorder = recorder;
+        remoteStreamRecChunks = [];
+        remoteStreamRecFailed = false;
+        remoteStreamRecMime = recorder.mimeType || mime || "video/webm";
+        remoteStreamRecState = "recording";
+        remoteStreamRecStartedAt = Date.now();
+        if (remoteStreamFlashTimer) {
+            window.clearTimeout(remoteStreamFlashTimer);
+            remoteStreamFlashTimer = 0;
+        }
+        if (remStreamLiveText) remStreamLiveText.textContent = t("remote.live");
+        recorder.ondataavailable = function (e) {
+            if (e.data && e.data.size) remoteStreamRecChunks.push(e.data);
+        };
+        recorder.onerror = function () {
+            remoteStreamRecFailed = true;
+            if (remoteStreamRecorder && remoteStreamRecorder.state !== "inactive") {
+                try {
+                    remoteStreamRecorder.stop();
+                } catch (e) {
+                    finishRemoteRecording();
+                }
+            } else {
+                finishRemoteRecording();
+            }
+        };
+        recorder.onstop = function () { finishRemoteRecording(); };
+        try {
+            recorder.start(250);
+        } catch (e) {
+            remoteStreamRecFailed = false;
+            remoteStreamRecChunks = [];
+            restorePreviewAfterRecordingFailure(t("remote.recordingUnsupported"));
+            return;
+        }
+        startStreamDrawLoop();
+        updateStreamRecTimer();
+        if (remStreamRec) remStreamRec.style.display = "";
+        remoteStreamRecTimer = window.setInterval(updateStreamRecTimer, 500);
+        updateStreamControlLabels();
+        scheduleStreamBarHide();
+    }
+
+    function startRemoteRecording() {
+        if (!remoteStreamOpen || remoteStreamReviewMode || remoteStreamRecState !== "idle") return;
+        if (!remStreamImg || typeof window.MediaRecorder === "undefined" ||
+            typeof HTMLCanvasElement === "undefined" ||
+            typeof HTMLCanvasElement.prototype.captureStream !== "function") {
+            flashStreamLiveText(t("remote.recordingUnsupported"));
+            return;
+        }
+        var session = remoteStreamSession;
+        remoteStreamRecState = "preparing";
+        updateStreamControlLabels();
+        // Close the smooth preview feed, then reopen the monitor with the
+        // sharper recording profile before MediaRecorder starts.
+        remoteStreamExpectFeed = false;
+        remStreamImg.removeAttribute("src");
+        waitForStreamCleared(session).then(function (cleared) {
+            if (!cleared) return false;
+            startRemoteStreamFeed(true);
+            flashStreamLiveText(t("remote.recordStarting"));
+            return waitForStreamFrame(session);
+        }).then(function (ready) {
+            if (ready === false) {
+                failRemoteRecordingStart(session, t("remote.recordFailed"));
+                return;
+            }
+            beginRemoteRecording(session);
+        }).catch(function () {
+            failRemoteRecordingStart(session, t("remote.recordFailed"));
+        });
+    }
+
+    function stopRemoteRecording() {
+        if (remoteStreamRecState !== "recording" || !remoteStreamRecorder) return;
+        remoteStreamRecState = "stopping";
+        updateStreamControlLabels();
+        try {
+            if (remoteStreamRecorder.state !== "inactive") remoteStreamRecorder.stop();
+            else finishRemoteRecording();
+        } catch (e) {
+            finishRemoteRecording();
+        }
+    }
+
+    function toggleRemoteRecording() {
+        if (remoteStreamRecState === "recording") stopRemoteRecording();
+        else if (remoteStreamRecState === "idle") startRemoteRecording();
+    }
+
+    function captureRemoteStreamShot() {
+        if (!remoteStreamOpen || remoteStreamReviewMode || remoteStreamPendingShot) return;
+        if (remoteStreamRecState !== "idle") return;
+        var session = remoteStreamSession;
+        remoteStreamPendingShot = true;
+        updateStreamControlLabels();
+        if (remStreamLiveText) {
+            remStreamLiveText.textContent = t("remote.capturing", String(remoteStreamMonitor));
+        }
+        fetchWithTimeout("/api/remote/screenshot?rtoken=" + encodeURIComponent(rtoken) +
+            "&monitor=" + encodeURIComponent(String(remoteStreamMonitor)),
+            { method: "POST" }, 20000)
+            .then(function (r) {
+                if (r.status === 401 || r.status === 403) return { expired: true };
+                if (!r.ok) return { failed: r.status };
+                return r.blob().then(function (blob) { return { blob: blob }; });
+            })
+            .then(function (res) {
+                if (session !== remoteStreamSession) return;
+                remoteStreamPendingShot = false;
+                updateStreamControlLabels();
+                if (!remoteStreamOpen) return;
+                if (res.expired) {
+                    closeRemoteStream();
+                    remoteExpired();
+                    return;
+                }
+                if (!res.blob || !res.blob.size) {
+                    enterStreamReview("error", null, "", t("remote.screenError"));
+                    return;
+                }
+                enterStreamReview("shot", res.blob,
+                    "screen-" + remoteStreamMonitor + "-" + streamTimestamp() + ".png");
+            })
+            .catch(function () {
+                if (session !== remoteStreamSession) return;
+                remoteStreamPendingShot = false;
+                updateStreamControlLabels();
+                if (!remoteStreamOpen) return;
+                enterStreamReview("error", null, "", t("remote.offline"));
+            });
+    }
+
+    function revokeStreamPreview() {
+        if (!remoteStreamPreviewUrl) return;
+        try { URL.revokeObjectURL(remoteStreamPreviewUrl); } catch (e) { /* ignore */ }
+        remoteStreamPreviewUrl = "";
+    }
+
+    function enterStreamReview(mode, blob, name, errorMessage) {
+        if (remoteStreamRecState === "preparing") {
+            remoteStreamRecState = "idle";
+            updateStreamControlLabels();
+        }
+        remoteStreamExpectFeed = false;
+        stopRemoteStreamFeed();
+        stopStreamDrawLoop();
+        clearStreamBarTimer();
+        remoteStreamReviewMode = mode;
+        remoteStreamSending = false;
+        remoteStreamCapture = blob ? { blob: blob, name: name, kind: mode } : null;
+        revokeStreamPreview();
+        if (remStream) remStream.classList.add("review");
+        setStreamBarOpen(false);
+        if (remReview) remReview.style.display = "";
+        if (remReviewShot) { remReviewShot.style.display = "none"; remReviewShot.removeAttribute("src"); }
+        if (remReviewVideo) {
+            remReviewVideo.style.display = "none";
+            try { remReviewVideo.pause(); } catch (e) { /* ignore */ }
+            remReviewVideo.removeAttribute("src");
+            try { remReviewVideo.load(); } catch (e) { /* ignore */ }
+        }
+        if (remReviewProgress) remReviewProgress.style.display = "none";
+        if (remReviewProgressBar) remReviewProgressBar.style.width = "0%";
+        if (btnStreamSend) btnStreamSend.disabled = false;
+        if (btnStreamResume) btnStreamResume.disabled = false;
+        if (btnStreamReviewClose) btnStreamReviewClose.disabled = false;
+        var hasCapture = mode === "shot" || mode === "recording";
+        if (mode === "shot" && blob) {
+            remoteStreamPreviewUrl = URL.createObjectURL(blob);
+            remReviewShot.src = remoteStreamPreviewUrl;
+            remReviewShot.alt = t("remote.reviewShotAlt");
+            remReviewShot.style.display = "";
+            remReviewTitle.textContent = t("remote.shotReviewTitle");
+        } else if (mode === "recording" && blob) {
+            remoteStreamPreviewUrl = URL.createObjectURL(blob);
+            remReviewVideo.src = remoteStreamPreviewUrl;
+            remReviewVideo.style.display = "";
+            remReviewTitle.textContent = t("remote.recReviewTitle");
+        } else {
+            remReviewTitle.textContent = t("remote.streamError");
+        }
+        if (remReviewDests) remReviewDests.style.display = hasCapture ? "" : "none";
+        if (btnStreamSend) btnStreamSend.style.display = hasCapture ? "" : "none";
+        if (btnStreamResume) {
+            btnStreamResume.textContent = t(hasCapture ? "remote.resumeStream" : "remote.retry");
+        }
+        showStreamReviewStatus(errorMessage || "", !!errorMessage);
+        if (remoteInfo) {
+            renderRemoteDestinations(remoteInfo.destinations || [],
+                Number(remoteInfo.max_destinations) || 10);
+        }
+    }
+
+    function resumeRemoteStream() {
+        if (!remoteStreamOpen || remoteStreamSending) return;
+        revokeStreamPreview();
+        remoteStreamCapture = null;
+        remoteStreamReviewMode = "";
+        remoteStreamPendingShot = false;
+        if (remReview) remReview.style.display = "none";
+        if (remReviewShot) { remReviewShot.style.display = "none"; remReviewShot.removeAttribute("src"); }
+        if (remReviewVideo) {
+            remReviewVideo.style.display = "none";
+            try { remReviewVideo.pause(); } catch (e) { /* ignore */ }
+            remReviewVideo.removeAttribute("src");
+            try { remReviewVideo.load(); } catch (e) { /* ignore */ }
+        }
+        if (remReviewProgress) remReviewProgress.style.display = "none";
+        showStreamReviewStatus("", false);
+        if (remStream) remStream.classList.remove("review");
+        updateStreamControlLabels();
+        startRemoteStreamFeed();
+        setStreamBarOpen(true);
+        scheduleStreamBarHide();
+    }
+
+    function streamBlobToFile(blob, name) {
+        try {
+            if (typeof File === "function") {
+                return new File([blob], name, { type: blob.type || "application/octet-stream" });
+            }
+        } catch (e) {
+            /* fall through */
+        }
+        try {
+            blob.name = name;
+            return blob;
+        } catch (e2) {
+            return null;
+        }
+    }
+
+    function sendRemoteStreamCapture() {
+        if (!remoteStreamOpen || remoteStreamSending) return;
+        if (remoteStreamReviewMode !== "shot" && remoteStreamReviewMode !== "recording") return;
+        var capture = remoteStreamCapture;
+        if (!capture || !capture.blob) return;
+        var destParam = remoteDestParam();
+        if (!destParam) {
+            showStreamReviewStatus(t("remote.chooseOne"), true);
+            return;
+        }
+        var file = streamBlobToFile(capture.blob, capture.name);
+        if (!file) {
+            showStreamReviewStatus(t("remote.uploadError"), true);
+            return;
+        }
+        var session = remoteStreamSession;
+        remoteStreamSending = true;
+        if (btnStreamSend) btnStreamSend.disabled = true;
+        if (btnStreamResume) btnStreamResume.disabled = true;
+        if (btnStreamReviewClose) btnStreamReviewClose.disabled = true;
+        showStreamReviewStatus("", false);
+        if (remReviewProgress) remReviewProgress.style.display = "";
+        if (remReviewProgressBar) remReviewProgressBar.style.width = "0%";
+        uploadRemoteFile(file, destParam, rtoken, function (pct, fileName) {
+            if (remReviewProgressBar) remReviewProgressBar.style.width = pct + "%";
+            showStreamReviewStatus(t("remote.sending", fileName, String(pct)), false);
+        })
+            .then(function (resp) {
+                if (session !== remoteStreamSession) return;
+                remoteStreamSending = false;
+                var copies = (resp && resp.destinations && resp.destinations.length) || 1;
+                if (!remoteStreamOpen) return;
+                closeRemoteStream();
+                showRemoteUploadStatus(t("remote.sent", String(copies)), false);
+            })
+            .catch(function (err) {
+                if (session !== remoteStreamSession) return;
+                remoteStreamSending = false;
+                if (btnStreamReviewClose) btnStreamReviewClose.disabled = false;
+                if (!remoteStreamOpen) return;
+                if (btnStreamSend) btnStreamSend.disabled = false;
+                if (btnStreamResume) btnStreamResume.disabled = false;
+                if (remReviewProgress) remReviewProgress.style.display = "none";
+                var status = err && err.status;
+                if (err && err.expired) {
+                    closeRemoteStream();
+                    remoteExpired();
+                } else if (err && err.network) {
+                    showStreamReviewStatus(t("remote.offline"), true);
+                } else if (status === 401 || status === 403) {
+                    closeRemoteStream();
+                    remoteExpired();
+                } else {
+                    showStreamReviewStatus(remoteUploadErrorText(status, err && err.data), true);
+                }
+            });
+    }
+
+    function openRemoteStream(monitor) {
+        if (!rtoken) return;
+        if (remoteStreamOpen) closeRemoteStream();
+        remoteStreamSession++;
+        remoteStreamOpen = true;
+        remoteStreamMonitor = monitor;
+        remoteStreamReviewMode = "";
+        remoteStreamCapture = null;
+        remoteStreamSending = false;
+        remoteStreamPendingShot = false;
+        remoteStreamExpectFeed = true;
+        remoteStreamRecState = "idle";
+        remoteStreamRecChunks = [];
+        remoteStreamRecFailed = false;
+        if (remReview) remReview.style.display = "none";
+        if (remReviewShot) { remReviewShot.style.display = "none"; remReviewShot.removeAttribute("src"); }
+        if (remReviewVideo) {
+            remReviewVideo.style.display = "none";
+            try { remReviewVideo.pause(); } catch (e) { /* ignore */ }
+            remReviewVideo.removeAttribute("src");
+            try { remReviewVideo.load(); } catch (e) { /* ignore */ }
+        }
+        showStreamReviewStatus("", false);
+        if (remStream) {
+            remStream.style.display = "flex";
+            remStream.classList.remove("review");
+        }
+        if (remStreamRec) remStreamRec.style.display = "none";
+        if (document.body) document.body.classList.add("stream-open");
+        updateStreamControlLabels();
+        startRemoteStreamFeed();
+        setStreamBarOpen(true);
+        scheduleStreamBarHide();
+    }
+
+    function closeRemoteStream() {
+        var wasRecording = remoteStreamRecState === "recording" || remoteStreamRecState === "stopping";
+        var recorder = remoteStreamRecorder;
+        remoteStreamSession++;
+        remoteStreamOpen = false;
+        remoteStreamReviewMode = "";
+        remoteStreamCapture = null;
+        remoteStreamSending = false;
+        remoteStreamPendingShot = false;
+        remoteStreamExpectFeed = false;
+        if (recorder) {
+            recorder.onstop = null;
+            recorder.ondataavailable = null;
+            recorder.onerror = null;
+            if (wasRecording) {
+                try {
+                    if (recorder.state !== "inactive") recorder.stop();
+                } catch (e) {
+                    /* ignore */
+                }
+            }
+        }
+        remoteStreamRecChunks = [];
+        remoteStreamRecFailed = false;
+        releaseStreamRecorder();
+        clearStreamBarTimer();
+        if (remoteStreamFlashTimer) {
+            window.clearTimeout(remoteStreamFlashTimer);
+            remoteStreamFlashTimer = 0;
+        }
+        stopRemoteStreamFeed();
+        stopStreamDrawLoop();
+        revokeStreamPreview();
+        if (remReview) remReview.style.display = "none";
+        if (remReviewShot) { remReviewShot.style.display = "none"; remReviewShot.removeAttribute("src"); }
+        if (remReviewVideo) {
+            remReviewVideo.style.display = "none";
+            try { remReviewVideo.pause(); } catch (e) { /* ignore */ }
+            remReviewVideo.removeAttribute("src");
+            try { remReviewVideo.load(); } catch (e) { /* ignore */ }
+        }
+        if (remReviewProgress) remReviewProgress.style.display = "none";
+        if (remReviewProgressBar) remReviewProgressBar.style.width = "0%";
+        showStreamReviewStatus("", false);
+        if (remStreamRec) remStreamRec.style.display = "none";
+        if (btnStreamSend) btnStreamSend.disabled = false;
+        if (btnStreamResume) btnStreamResume.disabled = false;
+        if (btnStreamReviewClose) btnStreamReviewClose.disabled = false;
+        updateStreamControlLabels();
+        setStreamBarOpen(false);
+        if (remStream) {
+            remStream.style.display = "none";
+            remStream.classList.remove("review");
+        }
+        if (document.body) document.body.classList.remove("stream-open");
+        remoteStreamMonitor = 0;
+    }
+
+    function onStreamImageError() {
+        if (!remoteStreamOpen || remoteStreamReviewMode || !remoteStreamExpectFeed) return;
+        // The feed could not start (bad monitor, server unreachable, or
+        // the session rotated): offer Retry or Close.
+        enterStreamReview("error", null, "", t("remote.streamError"));
+    }
+
+    function remoteDisconnect() {
+        var token = rtoken;
+        closeRemoteStream();
+        rtoken = "";
+        storeForget(RTOKEN_KEY);
+        remoteInfo = null;
+        remoteMonitorsSig = "";
+        remoteDestSig = "";
+        remoteSelected = null;
+        stopRemotePolling();
+        if (token) {
+            fetchWithTimeout("/api/remote/disconnect?rtoken=" + encodeURIComponent(token),
+                { method: "POST" }, 8000).catch(function () { /* local state is cleared anyway */ });
+        }
+        syncRemotePage();
+        showRemoteError("");
+        showRemoteUploadStatus("", false);
+        remProgress.style.display = "none";
+        remShotWrap.style.display = "none";
+        remShotStatus.style.display = "none";
+        remMonitors.innerHTML = "";
+        remDestinations.innerHTML = "";
+        remFileName.textContent = t("remote.noFile");
+    }
+
+    if (navHome) {
+        navHome.addEventListener("click", function () { switchPage("home"); });
+    }
+    if (navRemote) {
+        navRemote.addEventListener("click", function () { switchPage("remote"); });
+    }
+    if (remCodeInput) {
+        remCodeInput.addEventListener("input", function () {
+            var raw = normalizeRemoteCode(remCodeInput.value);
+            var shown = raw.length > 4 ? raw.slice(0, 4) + "-" + raw.slice(4) : raw;
+            if (remCodeInput.value !== shown) remCodeInput.value = shown;
+        });
+        remCodeInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") remoteUnlock();
+        });
+    }
+    if (btnRemoteUnlock) btnRemoteUnlock.addEventListener("click", remoteUnlock);
+    if (remFileInput) remFileInput.addEventListener("change", refreshRemoteFileLabel);
+    if (btnRemoteUpload) btnRemoteUpload.addEventListener("click", startRemoteUpload);
+    if (btnRemoteDisconnect) btnRemoteDisconnect.addEventListener("click", remoteDisconnect);
+
+    // Live-screen overlay controls: edge arrow pulls out the side bar,
+    // which hides itself again a few seconds after the last tap.
+    if (remStreamArrow) remStreamArrow.addEventListener("click", toggleStreamBar);
+    if (remStreamBar) {
+        remStreamBar.addEventListener("click", function () {
+            if (remoteStreamBarOpen) scheduleStreamBarHide();
+        });
+    }
+    if (remStreamImg) remStreamImg.addEventListener("error", onStreamImageError);
+    if (btnStreamShot) btnStreamShot.addEventListener("click", captureRemoteStreamShot);
+    if (btnStreamRec) btnStreamRec.addEventListener("click", toggleRemoteRecording);
+    if (btnStreamClose) btnStreamClose.addEventListener("click", closeRemoteStream);
+    if (btnStreamSend) btnStreamSend.addEventListener("click", sendRemoteStreamCapture);
+    if (btnStreamResume) btnStreamResume.addEventListener("click", resumeRemoteStream);
+    if (btnStreamReviewClose) btnStreamReviewClose.addEventListener("click", closeRemoteStream);
 
     // The overlay wiring runs above the no-token gate below: the #pair=
     // QR link opens this overlay on a locked page, Pair button included.

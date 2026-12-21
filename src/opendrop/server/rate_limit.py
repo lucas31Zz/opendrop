@@ -38,3 +38,12 @@ limiter_download = RateLimiter(max_requests=30, window=60)
 limiter_part = RateLimiter(max_requests=240, window=60)
 # Brute-force protection for the session code (6 characters).
 limiter_session = RateLimiter(max_requests=5, window=60)
+# Remote access code (8 characters, grouped): same brute-force class as
+# the session code, and a phone that unlocked gets its own token.
+limiter_remote = RateLimiter(max_requests=5, window=60)
+# Screenshot requests: each one spawns an OS capture call, so the phone
+# gets a budget instead of being able to pin the CPU.
+limiter_screenshot = RateLimiter(max_requests=20, window=60)
+# Live-screen streams: long-lived capture loops, so the number of opens
+# is bounded per minute (not the frame count, which the loop paces).
+limiter_stream = RateLimiter(max_requests=12, window=60)

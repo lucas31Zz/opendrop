@@ -1,6 +1,7 @@
 import html
 import json
 import os
+import platform
 import re
 import socket
 import ssl
@@ -14,7 +15,14 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote, quote
 
 from opendrop.config.config import get_config_dir, load_config, save_config
+from opendrop.remote.screen import (STREAM_FPS, STREAM_HQ_JPEG_QUALITY,
+                                    STREAM_HQ_MAX_WIDTH, STREAM_JPEG_QUALITY,
+                                    STREAM_MAX_WIDTH, ScreenCaptureUnavailable,
+                                    ScreenNotFound, capture_monitor,
+                                    iter_jpeg_frames, list_monitors)
+from opendrop.remote.uploads import MAX_DESTINATIONS, RemoteUploadStore
 from opendrop.security.devices import DeviceRegistry
+from opendrop.security.remote import RemoteAccess
 from opendrop.security.tokens import validate_token
 from opendrop.security.validation import is_safe_path, sanitize_filename
 from opendrop.network.interfaces import _port_is_free
@@ -25,7 +33,9 @@ from opendrop.server.multipart import (parse_multipart_upload, open_dest_exclusi
                                        sha256_file, CHUNK_SIZE)
 from opendrop.server.quota import QuotaTracker
 from opendrop.server.rate_limit import (limiter_general, limiter_upload, limiter_download,
-                                        limiter_session, limiter_part)
+                                        limiter_session, limiter_part,
+                                        limiter_remote, limiter_screenshot,
+                                        limiter_stream)
 from opendrop.server.session import SessionManager
 from opendrop.themes import DEFAULT_THEME, normalize_theme
 from opendrop.server.errors import (
@@ -33,10 +43,25 @@ from opendrop.server.errors import (
     RateLimitError,
     MultipartParseError, FilenameInvalidError, FilenameUnsafeError,
     FileDeletedError, DownloadError, DiskError,
+    RemoteCodeInvalidError, RemoteSessionError, RemoteDestinationError,
+    RemoteTooManyDestinationsError, ScreenNotFoundError,
+    ScreenUnavailableError,
     format_error_response, log_error,
 )
 
 WEB_DIR = Path(__file__).resolve().parent.parent.parent.parent / "web"
+
+# Live screen stream: one capture loop per open viewer. Each loop holds a
+# capture thread and GDI handles, so only a few may run at once, and a
+# viewer is closed after STREAM_MAX_SECONDS so a forgotten phone tab cannot
+# pin the CPU forever. Writes use a shorter timeout than regular requests
+# so a phone that vanished frees its loop quickly.
+STREAM_MAX_CONCURRENT = 4
+STREAM_MAX_SECONDS = 30 * 60
+STREAM_WRITE_TIMEOUT = 12.0
+STREAM_BOUNDARY = "opendropframe"
+_stream_lock = threading.Lock()
+_active_streams = 0
 
 # HTTPS only: no HTTP fallback (getUserMedia requires it, and the LAN
 # traffic must stay encrypted).
@@ -135,6 +160,14 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
         if isinstance(sys.exc_info()[1], _TLS_NOISE):
             return
         super().handle_error(request, client_address)
+
+    def server_close(self):
+        # Partial remote uploads live in a temporary folder: never leave
+        # them behind when the engine stops.
+        store = getattr(self, "remote_uploads", None)
+        if store is not None:
+            store.cleanup()
+        super().server_close()
 
 transfer_state = {
     "active": False,
@@ -476,6 +509,31 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         if not validate_token(query.get("token", [""])[0], self._token):
             raise TokenInvalidError()
 
+    def _require_remote(self, query: dict) -> str:
+        """Validate the scoped token a phone got by entering the code.
+
+        Remote tokens are deliberately NOT accepted by _check_token (they
+        are not session tokens and not the main token), so a leaked remote
+        token can only reach the remote routes.
+        """
+        remote = getattr(self.server, "remote", None)
+        token = query.get("rtoken", [""])[0]
+        valid, _reason = remote.validate_session(token) if remote else (False, "invalid")
+        if not valid:
+            raise RemoteSessionError()
+        return token
+
+    def _send_bytes(self, data: bytes, content_type: str,
+                    headers: dict | None = None) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self._send_security_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
     def _send_json(self, data: dict, status: int = 200) -> None:
         body = json.dumps(data).encode()
         self.send_response(status)
@@ -593,6 +651,12 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                     self._route_progress(query, ip)
                 elif path == "/api/info":
                     self._route_info(query, ip)
+                elif path == "/api/remote/info":
+                    self._route_remote_info(query, ip)
+                elif path == "/api/remote/stream":
+                    self._route_remote_stream(query, ip)
+                elif path == "/api/remote/state":
+                    self._route_remote_state(query, ip)
                 elif path == "/api/files":
                     self._route_files(query, ip)
                 elif path == "/api/quota":
@@ -630,15 +694,29 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             path = parsed.path
             query = parse_qs(parsed.query)
 
-            # /api/upload enforces its own stricter limiters (before the
-            # token check, in _route_upload); every other POST route keeps
-            # the generic per-IP budget.
-            if path != "/api/upload":
+            # /api/upload and /api/remote/upload enforce their own stricter
+            # limiters (before the token check); every other POST route
+            # keeps the generic per-IP budget.
+            if path not in ("/api/upload", "/api/remote/upload"):
                 if not limiter_general.allow(ip):
                     raise RateLimitError()
 
             if path == "/api/upload":
                 self._route_upload(query, ip)
+            elif path == "/api/remote/upload":
+                self._route_remote_upload(query, ip)
+            elif path == "/api/remote/unlock":
+                self._drain_left_body()
+                self._route_remote_unlock(query, ip)
+            elif path == "/api/remote/disconnect":
+                self._drain_left_body()
+                self._route_remote_disconnect(query, ip)
+            elif path == "/api/remote/screenshot":
+                self._drain_left_body()
+                self._route_remote_screenshot(query, ip)
+            elif path == "/api/remote/rotate":
+                self._drain_left_body()
+                self._route_remote_rotate(query, ip)
             elif path == "/api/session/unlock":
                 # Absorb the (empty) body first: `finish()` would do it,
                 # but answering with bytes still queued is what resets the
@@ -933,6 +1011,370 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         # has expired. The session records the caller's IP so dissociate
         # can invalidate it later.
         self._send_json({"success": True, "token": self._sessions.create(ip=ip)})
+
+    # ------------------------------------------------------ remote phone
+    def _remote_monitors(self) -> list[dict]:
+        now = time.monotonic()
+        cache = getattr(self.server, "_remote_monitors_cache", None)
+        if cache and now - cache[0] < 15:
+            return [dict(m) for m in cache[1]]
+        monitors = list_monitors()
+        self.server._remote_monitors_cache = (now, monitors)
+        return [dict(m) for m in monitors]
+
+    def _configured_remote_destinations(self) -> list[str]:
+        cfg = load_config(self.server.config_dir)
+        raw = cfg.get("remote_destinations")
+        out: list[str] = []
+        seen: set[str] = set()
+        if isinstance(raw, list):
+            for item in raw:
+                if not isinstance(item, str):
+                    continue
+                text = item.strip()
+                if not text:
+                    continue
+                key = os.path.normcase(os.path.abspath(text))
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append(text)
+        return out
+
+    def _remote_destination_entries(self) -> list[dict]:
+        lang = getattr(self.server, "language", "en")
+        entries = []
+        for i, text in enumerate(self._configured_remote_destinations()):
+            path = Path(text)
+            try:
+                available = path.is_dir()
+            except OSError:
+                available = False
+            entries.append({
+                "id": i,
+                "name": path.name or str(path),
+                "parent": path.parent.name or "",
+                "available": available,
+            })
+        if not entries:
+            # No folder configured on the PC: the receive folder is the
+            # single implicit destination (same as the normal upload).
+            entries.append({
+                "id": -1,
+                "name": t("Receive folder", lang),
+                "parent": "",
+                "available": True,
+            })
+        return entries
+
+    def _remote_dest_dirs(self, query: dict) -> list[Path]:
+        ids: list[int] = []
+        for chunk in query.get("dest", []):
+            for piece in chunk.split(","):
+                piece = piece.strip()
+                if not piece:
+                    continue
+                try:
+                    value = int(piece)
+                except ValueError:
+                    raise RemoteDestinationError() from None
+                if value not in ids:
+                    ids.append(value)
+        configured = self._configured_remote_destinations()
+        if not configured:
+            if not ids:
+                ids = [-1]
+            if ids != [-1]:
+                raise RemoteDestinationError()
+            return [Path(self._download_dir)]
+        if not ids:
+            raise RemoteDestinationError("Select at least one folder")
+        if len(ids) > MAX_DESTINATIONS:
+            raise RemoteTooManyDestinationsError()
+        dirs: list[Path] = []
+        for value in ids:
+            if value < 0 or value >= len(configured):
+                raise RemoteDestinationError()
+            path = Path(configured[value])
+            if not path.is_dir():
+                raise RemoteDestinationError()
+            dirs.append(path)
+        return dirs
+
+    def _route_remote_unlock(self, query: dict, ip: str) -> None:
+        if not limiter_remote.allow(ip):
+            raise RateLimitError()
+        code = query.get("code", [""])[0]
+        remote = self.server.remote
+        if not remote.validate_code(code):
+            print(f"[OpenDrop] Invalid remote code ({ip})", flush=True)
+            raise RemoteCodeInvalidError()
+        token = remote.create_session(ip=ip)
+        self._send_json({"success": True, "rtoken": token,
+                         "expires_in": remote.session_ttl})
+
+    def _route_remote_disconnect(self, query: dict, ip: str) -> None:
+        token = self._require_remote(query)
+        self.server.remote.invalidate_session(token)
+        self._send_json({"success": True})
+
+    def _route_remote_info(self, query: dict, ip: str) -> None:
+        self._require_remote(query)
+        remote = self.server.remote
+        system = platform.system()
+        started = getattr(self.server, "started_at", time.monotonic())
+        self._send_json({
+            "hostname": socket.gethostname(),
+            "platform": system or "Unknown",
+            "ip": self.server.local_ip,
+            "port": self.server.port,
+            "language": getattr(self.server, "language", "en"),
+            "theme": getattr(self.server, "theme", DEFAULT_THEME),
+            "version": getattr(self.server, "version", ""),
+            "uptime_seconds": max(0, int(time.monotonic() - started)),
+            "active_sessions": remote.active_sessions(),
+            "session_expires_in": remote.session_ttl,
+            "monitors": self._remote_monitors(),
+            "destinations": self._remote_destination_entries(),
+            "max_destinations": MAX_DESTINATIONS,
+        })
+
+    def _route_remote_state(self, query: dict, ip: str) -> None:
+        self._require_main_token(query)
+        remote = self.server.remote
+        self._send_json({
+            "code": remote.code,
+            "rotated_at": remote.rotated_at,
+            "active_sessions": remote.active_sessions(),
+        })
+
+    def _route_remote_rotate(self, query: dict, ip: str) -> None:
+        self._require_main_token(query)
+        remote = self.server.remote
+        code = remote.rotate()
+        self._send_json({"success": True, "code": code,
+                         "active_sessions": remote.active_sessions()})
+
+    def _route_remote_screenshot(self, query: dict, ip: str) -> None:
+        self._require_remote(query)
+        if not limiter_screenshot.allow(ip):
+            raise RateLimitError()
+        monitor = _int_param(query, "monitor", 0)
+        if monitor < 1:
+            raise ScreenNotFoundError()
+        try:
+            png = capture_monitor(monitor)
+        except ScreenNotFound:
+            raise ScreenNotFoundError() from None
+        except ScreenCaptureUnavailable as e:
+            log_error(e, "remote screenshot")
+            raise ScreenUnavailableError() from None
+        # The PNG is built in memory (Windows) or a temp file removed
+        # before answering: nothing is left on the PC after the send.
+        self._send_bytes(png, "image/png", {
+            "Content-Disposition": f'inline; filename="screen-{monitor}.png"',
+            "X-OpenDrop-Monitor": str(monitor),
+        })
+
+    def _write_stream_frame(self, boundary: str, frame: bytes) -> None:
+        head = (f"--{boundary}\r\nContent-Type: image/jpeg\r\n"
+                f"Content-Length: {len(frame)}\r\n\r\n").encode("ascii")
+        self.wfile.write(head + frame + b"\r\n")
+        self.wfile.flush()
+
+    def _route_remote_stream(self, query: dict, ip: str) -> None:
+        """MJPEG live view of one monitor for a scoped remote session.
+
+        The response is an endless multipart/x-mixed-replace feed consumed
+        natively by an <img> element. Frames are captured and JPEG-encoded
+        in memory only (nothing touches disk). The loop stops when the
+        phone disconnects, the remote session is invalidated/rotated, or
+        the STREAM_MAX_SECONDS hard cap is reached. ``hq=1`` selects the
+        sharper recording profile (larger frames, higher JPEG quality)
+        while keeping the same slot cap and session checks.
+        """
+        global _active_streams
+        token = self._require_remote(query)
+        if not limiter_stream.allow(ip):
+            raise RateLimitError()
+        monitor = _int_param(query, "monitor", 0)
+        if monitor < 1:
+            raise ScreenNotFoundError()
+        with _stream_lock:
+            if _active_streams >= STREAM_MAX_CONCURRENT:
+                raise RateLimitError()
+            _active_streams += 1
+        frames = None
+        try:
+            remote = self.server.remote
+            hq = query.get("hq", ["0"])[0] == "1"
+            frames = iter_jpeg_frames(
+                monitor, fps=STREAM_FPS,
+                max_width=STREAM_HQ_MAX_WIDTH if hq else STREAM_MAX_WIDTH,
+                quality=STREAM_HQ_JPEG_QUALITY if hq else STREAM_JPEG_QUALITY,
+                should_stop=lambda: not remote.validate_session(token)[0])
+            try:
+                first = next(frames)
+            except StopIteration:
+                raise ScreenUnavailableError() from None
+            except ScreenNotFound:
+                raise ScreenNotFoundError() from None
+            except ScreenCaptureUnavailable as e:
+                log_error(e, "remote stream")
+                raise ScreenUnavailableError() from None
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type",
+                                 f"multipart/x-mixed-replace; boundary="
+                                 f"{STREAM_BOUNDARY}")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Connection", "close")
+                self._send_security_headers()
+                self.end_headers()
+                self.close_connection = True
+                old_timeout = None
+                try:
+                    old_timeout = self.connection.gettimeout()
+                    self.connection.settimeout(STREAM_WRITE_TIMEOUT)
+                except OSError:
+                    old_timeout = None
+                started = time.monotonic()
+                try:
+                    self._write_stream_frame(STREAM_BOUNDARY, first)
+                    for frame in frames:
+                        if time.monotonic() - started > STREAM_MAX_SECONDS:
+                            break
+                        self._write_stream_frame(STREAM_BOUNDARY, frame)
+                except OSError:
+                    pass  # client went away, timed out, or closed the viewer
+                except Exception as e:
+                    # Headers are already on the wire: end the stream cleanly
+                    # instead of letting do_GET try to send a JSON error.
+                    log_error(e, "remote stream")
+                finally:
+                    if old_timeout is not None:
+                        try:
+                            self.connection.settimeout(old_timeout)
+                        except OSError:
+                            pass
+            except OSError:
+                pass  # client vanished before/while headers were written
+        finally:
+            close = getattr(frames, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+            with _stream_lock:
+                _active_streams -= 1
+
+    def _route_remote_upload(self, query: dict, ip: str) -> None:
+        upload_id = query.get("upload", [""])[0]
+        cancel = query.get("cancel", [""])[0] == "1"
+        try:
+            offset_hint = int(query.get("offset", ["0"])[0] or 0)
+        except ValueError:
+            offset_hint = 0
+        if offset_hint < 0:
+            offset_hint = 0
+        if upload_id and (offset_hint > 0 or cancel):
+            if not limiter_part.allow(ip):
+                raise RateLimitError()
+        else:
+            if not limiter_upload.allow(ip):
+                raise RateLimitError("Too many uploads, try again in a moment")
+        if upload_id and not re.fullmatch(r"[0-9a-f]{8,32}", upload_id):
+            raise MultipartParseError("Invalid upload id")
+        offset = _int_param(query, "offset", 0)
+
+        self._require_remote(query)
+        if not upload_id:
+            raise MultipartParseError("Invalid upload id")
+        store = self.server.remote_uploads
+        if cancel:
+            store.discard(upload_id)
+            self._send_json({"success": True})
+            return
+
+        name = query.get("name", [""])[0]
+        safe_name = sanitize_filename(name)
+        if not safe_name or not is_safe_path(self._download_dir, safe_name):
+            raise FilenameUnsafeError("File name not allowed")
+        total = _int_param(query, "total", 0)
+        last = query.get("last", ["0"])[0] == "1"
+        # Destination ids are validated before the body is read.
+        dest_dirs = self._remote_dest_dirs(query)
+
+        staging_path = store.staging_path(upload_id)
+        if offset == 0:
+            store.prune()
+            store.discard(upload_id)
+        elif not staging_path.exists():
+            self._send_json({"success": False, "size": 0}, status=409)
+            return
+
+        content_type = self.headers.get("Content-Type", "")
+        content_length = int(self.headers.get("Content-Length", 0) or 0)
+        if "multipart/form-data" not in content_type:
+            raise MultipartParseError("Invalid request format")
+
+        self._body_drained = True
+        old_timeout = self.connection.gettimeout()
+        self.connection.settimeout(UPLOAD_IDLE_TIMEOUT)
+        try:
+            _name, error, _digest, committed = parse_multipart_upload(
+                self.rfile, content_type, content_length, str(store.root),
+                staging=(staging_path, offset),
+            )
+        except TimeoutError as e:
+            log_error(e, "remote upload")
+            raise MultipartParseError(
+                "Transfer interrupted (the connection stalled)") from None
+        except DiskError:
+            raise
+        except Exception as e:
+            log_error(e, "remote upload parse")
+            raise MultipartParseError("Cannot read the uploaded file") from e
+        finally:
+            try:
+                self.connection.settimeout(old_timeout)
+            except OSError:
+                pass
+
+        if error:
+            if error == "offset mismatch":
+                self._send_json({"success": False, "size": committed}, status=409)
+                return
+            if "unsafe" in error:
+                raise FilenameUnsafeError(error)
+            raise MultipartParseError(error)
+
+        if not last:
+            self._send_json({"success": True, "size": committed})
+            return
+        if committed != total:
+            self._send_json({"success": False, "size": committed}, status=409)
+            return
+        try:
+            file_hash = sha256_file(staging_path)
+        except OSError as e:
+            log_error(e, "remote upload hash")
+            raise DiskError("Cannot read the uploaded file") from e
+        try:
+            written = store.finalize(upload_id, safe_name, dest_dirs)
+        except DiskError:
+            raise
+        except OSError as e:
+            log_error(e, "remote upload finalize")
+            raise DiskError("Cannot finalize the uploaded file") from e
+        self._send_json({
+            "success": True,
+            "filename": written[0]["name"] if len(written) == 1 else safe_name,
+            "size": total,
+            "sha256": file_hash,
+            "destinations": written,
+        })
 
     def _route_files(self, query: dict, ip: str) -> None:
         self._check_token(query, ip)
@@ -1403,7 +1845,9 @@ def create_server(ip: str, port: int, token: str, download_dir: str, share_dir: 
                   language: str = "en",
                   theme: str = DEFAULT_THEME,
                   devices: DeviceRegistry | None = None,
-                  config_dir: str | Path | None = None) -> ThreadedHTTPServer:
+                  config_dir: str | Path | None = None,
+                  remote: RemoteAccess | None = None,
+                  version: str = "") -> ThreadedHTTPServer:
     language = normalize_lang(language)
     theme = normalize_theme(theme)
     # Pairing state: the device registry lives in the config dir (the
@@ -1414,6 +1858,10 @@ def create_server(ip: str, port: int, token: str, download_dir: str, share_dir: 
         config_dir = get_config_dir()
     if devices is None:
         devices = DeviceRegistry(config_dir)
+    # Remote phone access: its code lives in remote.json under the config
+    # dir (generated on first start, rotated only from the desktop).
+    if remote is None:
+        remote = RemoteAccess(config_dir)
     sessions = SessionManager(expires_in=session_expires_in, code=session_code)
     sessions.register(token)
     sessions.start_cleanup()
@@ -1446,6 +1894,10 @@ def create_server(ip: str, port: int, token: str, download_dir: str, share_dir: 
     # Device pairing (task 2): registry + config dir + window deadline.
     server.devices = devices
     server.config_dir = config_dir
+    server.remote = remote
+    server.remote_uploads = RemoteUploadStore()
+    server.version = version
+    server.started_at = time.monotonic()
     server.pairing_until = 0.0
     server.trust_proxy = trust_proxy
     server.scheme = SCHEME

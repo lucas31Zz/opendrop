@@ -6,7 +6,7 @@
     <!-- Deterministic background while the page loads or the browser shows
          its own error page, instead of whatever the phone theme is. -->
     <meta name="color-scheme" content="dark light">
-    <meta name="theme-color" content="#0f0f0f">
+    <meta name="theme-color" content="#161513">
     <title>OpenDrop</title>
     <link rel="stylesheet" href="/style.css">
     <!-- PWA: installable (manifest + icons) with a classic favicon.
@@ -16,14 +16,8 @@
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
 </head>
 <body>
-    <!-- Liquid Glass needs colour behind it: a slow mesh with three
-         blurred orbs, transform/opacity only, parked in reduced
-         motion. Purely decorative (aria-hidden). -->
-    <div class="bg-mesh" aria-hidden="true">
-        <span class="orb orb-a"></span>
-        <span class="orb orb-b"></span>
-        <span class="orb orb-c"></span>
-    </div>
+    <!-- Warm ambient glow behind the solid surfaces (decorative). -->
+    <div class="bg-mesh" aria-hidden="true"></div>
 
     <!-- Light/dark. Follows the desktop app's choice unless this device
          overrides it; the icon shows the theme a tap switches to. -->
@@ -32,10 +26,58 @@
 
     <div class="container">
         <div class="logo">
-            <span class="logo-icon">&#128229;</span>
+            <span class="logo-icon" aria-hidden="true">
+                <svg viewBox="0 0 1024 1024" width="1024" height="1024">
+                    <rect x="64" y="64" width="896" height="896" rx="268.8" fill="#33261f"/>
+                    <rect x="68" y="68" width="888" height="888" rx="264.8" fill="none" stroke="#e08a64" stroke-opacity="0.3" stroke-width="8"/>
+                    <g transform="translate(265.6 255.3) scale(20.5333)" fill="none" stroke="#e08a64" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 16V4m0 0 5 5m-5-5-5 5"/>
+                        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                    </g>
+                </svg>
+            </span>
             <h1>OpenDrop</h1>
         </div>
 
+        <!-- App shell: a navigation + two top-level pages. The normal
+             page holds the Send/Download app (or the locked session
+             card); the Remote page owns everything phone-control
+             related - it is no longer a Settings tab. On phones the
+             navigation is a fixed bottom tab bar over the full-width
+             page; from 620px it becomes a side rail with labels. -->
+        <div class="shell" id="shell">
+            <nav class="side-nav" id="side-nav" aria-label="Navigation"
+                 data-i18n-attr="aria-label:nav.aria">
+                <button class="side-tab active" id="nav-home" type="button"
+                        aria-label="Home" title="Home"
+                        aria-current="page"
+                        data-i18n-attr="aria-label:nav.home,title:nav.home">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                         stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 10.5 12 3l9 7.5"/>
+                        <path d="M5 9.5V21h14V9.5"/>
+                        <path d="M10 21v-6h4v6"/>
+                    </svg>
+                    <span class="side-tab-label" data-i18n="nav.home">Home</span>
+                </button>
+                <button class="side-tab" id="nav-remote" type="button"
+                        aria-label="Remote" title="Remote"
+                        data-i18n-attr="aria-label:nav.remote,title:nav.remote">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
+                         stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                         stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="13" height="10" rx="2"/>
+                        <path d="M8 18h3"/>
+                        <path d="M9.5 14v4"/>
+                        <rect x="16" y="9" width="5" height="11" rx="1.6"/>
+                    </svg>
+                    <span class="side-tab-label" data-i18n="nav.remote">Remote</span>
+                </button>
+            </nav>
+
+            <div class="shell-content">
+            <div class="page" id="page-home">
         <div id="app">
             <div class="quota-bar" id="quota-bar" style="display:none;">
                 <div class="quota-track" id="quota-track" style="display:none;">
@@ -62,7 +104,12 @@
             <div class="tab-content" id="tab-send">
                 <div class="drop-zone" id="drop-zone">
                     <div class="drop-zone-content">
-                        <span class="drop-icon">&#128194;</span>
+                        <span class="drop-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 16V4m0 0 5 5m-5-5-5 5"/>
+                                <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                            </svg>
+                        </span>
                         <p class="drop-hint" data-i18n="drop.hint">or drop it here</p>
                         <p class="drop-hint" data-i18n="drop.folderHint">folders arrive zipped</p>
                         <div class="drop-btn-row">
@@ -209,6 +256,104 @@
 
             <button class="btn-refresh" id="btn-session-retry" data-i18n="session.retry">Try again</button>
         </div>
+            </div>
+
+            <!-- Remote page: unlocked with the code shown on the PC's
+                 Remote page. Its token is scoped and never unlocks the
+                 regular Send/Download tabs. -->
+            <div class="page" id="page-remote" style="display:none;">
+                <div class="remote-page" id="remote-page">
+                    <div class="remote-page-head">
+                        <h2 class="remote-page-title" data-i18n="remote.title">Remote access</h2>
+                        <p class="settings-hint" data-i18n="remote.pageHint">Control this PC from your phone: live screen, screenshots and file sends.</p>
+                    </div>
+                    <div class="remote-page-card">
+                        <section class="settings-section" id="remote-lock">
+                            <h3 class="settings-subtitle" data-i18n="remote.title">Remote access</h3>
+                            <p class="settings-hint" data-i18n="remote.lockHint">Enter the code shown on the PC Remote page.</p>
+                            <div class="unlock-form remote-code-form">
+                                <input type="text" class="code-input" id="remote-code-input"
+                                       placeholder="ABCD-EFGH" maxlength="9" autocomplete="off"
+                                       autocapitalize="characters" autocorrect="off" spellcheck="false"
+                                       aria-label="Remote access code"
+                                       data-i18n-attr="aria-label:remote.codeAria,placeholder:remote.codePlaceholder">
+                                <button class="btn-unlock" id="btn-remote-unlock" type="button"
+                                        data-i18n="remote.unlock">Unlock</button>
+                            </div>
+                            <p class="unlock-error" id="remote-error" style="display:none;"></p>
+                        </section>
+
+                        <div id="remote-panel" style="display:none;">
+                            <section class="settings-section">
+                                <div class="remote-live-row">
+                                    <h3 class="settings-subtitle" data-i18n="remote.title">Remote access</h3>
+                                    <span class="remote-live-dot" aria-hidden="true"></span>
+                                    <span class="remote-live-text" data-i18n="remote.live">Live</span>
+                                </div>
+                                <div class="remote-info-grid">
+                                    <div class="remote-info-item">
+                                        <span class="remote-info-label" data-i18n="remote.host">PC</span>
+                                        <span class="remote-info-value" id="remote-host"></span>
+                                    </div>
+                                    <div class="remote-info-item">
+                                        <span class="remote-info-label" data-i18n="remote.os">System</span>
+                                        <span class="remote-info-value" id="remote-os"></span>
+                                    </div>
+                                    <div class="remote-info-item">
+                                        <span class="remote-info-label" data-i18n="remote.version">Version</span>
+                                        <span class="remote-info-value" id="remote-version"></span>
+                                    </div>
+                                    <div class="remote-info-item">
+                                        <span class="remote-info-label" data-i18n="remote.uptime">Running for</span>
+                                        <span class="remote-info-value" id="remote-uptime"></span>
+                                    </div>
+                                </div>
+                                <p class="remote-info-address"><span data-i18n="remote.address">Address</span>:
+                                    <code id="remote-address"></code></p>
+                            </section>
+
+                            <section class="settings-section">
+                                <h3 class="settings-subtitle" data-i18n="remote.monitors">Screens</h3>
+                                <p class="settings-hint" data-i18n="remote.monitorsHint">Tap a screen for a screenshot, or Live to watch it in real time.</p>
+                                <div class="remote-monitors" id="remote-monitors"></div>
+                                <p class="remote-status" id="remote-shot-status" style="display:none;"></p>
+                                <div class="remote-shot-wrap" id="remote-shot-wrap" style="display:none;">
+                                    <img class="remote-shot" id="remote-shot" alt="">
+                                    <a class="btn-copy remote-shot-save" id="remote-shot-save" download
+                                       data-i18n="remote.saveShot">Save image</a>
+                                </div>
+                            </section>
+
+                            <section class="settings-section">
+                                <h3 class="settings-subtitle" data-i18n="remote.uploadTitle">Send a file</h3>
+                                <p class="settings-hint" data-i18n="remote.destinations">Destination folders</p>
+                                <div class="remote-destinations" id="remote-destinations"></div>
+                                <p class="settings-hint remote-limit" data-i18n="remote.maxDest">At most 10 folders per send.</p>
+
+                                <label class="remote-file-pick">
+                                    <input type="file" id="remote-file-input" multiple>
+                                    <span class="remote-file-btn" data-i18n="remote.chooseFiles">Choose a file</span>
+                                </label>
+                                <p class="remote-file-name" id="remote-file-name" data-i18n="remote.noFile">No file selected.</p>
+
+                                <button class="btn-unlock remote-upload-btn" id="btn-remote-upload" type="button"
+                                        data-i18n="remote.upload">Send</button>
+                                <div class="remote-progress" id="remote-progress" style="display:none;">
+                                    <div class="remote-progress-bar" id="remote-progress-bar"></div>
+                                </div>
+                                <p class="remote-status" id="remote-upload-status" style="display:none;"></p>
+                            </section>
+
+                            <section class="settings-section">
+                                <button class="btn-dissociate" id="btn-remote-disconnect" type="button"
+                                        data-i18n="remote.disconnect">Disconnect</button>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            </div>
+        </div>
     </div>
 
     <!-- Settings overlay: body level (NOT inside #app) so it survives
@@ -227,6 +372,7 @@
             </div>
             <p class="settings-error" id="settings-error" style="display:none;"></p>
 
+            <div id="settings-general">
             <section class="settings-section">
                 <h3 class="settings-subtitle" data-i18n="settings.device">Device</h3>
                 <div id="settings-associated" style="display:none;">
@@ -371,6 +517,8 @@
                     </ul>
                 </details>
             </section>
+            </div>
+
         </div>
     </div>
 
@@ -418,26 +566,92 @@
         </div>
     </div>
 
+    <!-- Live screen viewer: an MJPEG feed mirroring one monitor of the
+         PC. The compact side bar holds the screenshot and record buttons
+         and hides behind the edge arrow; stopping a capture opens the
+         review sheet where the phone picks destination folders and either
+         sends (closing the viewer) or resumes the live feed. -->
+    <div class="remote-stream" id="remote-stream" style="display:none;"
+         role="dialog" aria-modal="true" aria-label="Live screen"
+         data-i18n-attr="aria-label:remote.liveTitle">
+        <img class="remote-stream-img" id="remote-stream-img" alt=""
+             data-i18n-attr="alt:remote.streamAlt">
+        <div class="remote-stream-top">
+            <span class="remote-stream-live" id="remote-stream-live">
+                <span class="remote-stream-dot" aria-hidden="true"></span>
+                <span id="remote-stream-live-text" data-i18n="remote.live">Live</span>
+            </span>
+            <span class="remote-stream-rec" id="remote-stream-rec" style="display:none;">
+                <span class="remote-stream-rec-dot" aria-hidden="true"></span>
+                <span id="remote-stream-rec-time">00:00</span>
+            </span>
+        </div>
+        <button class="remote-stream-arrow" id="remote-stream-arrow" type="button"
+                aria-label="Show controls" aria-expanded="false" title="Show controls"
+                data-i18n-attr="aria-label:remote.showControls,title:remote.showControls">
+            <span class="remote-stream-arrow-glyph" aria-hidden="true">&#8249;</span>
+        </button>
+        <div class="remote-stream-bar hidden" id="remote-stream-bar">
+            <button class="remote-stream-btn remote-stream-shot" id="btn-stream-shot" type="button"
+                    aria-label="Screenshot" title="Screenshot"
+                    data-i18n-attr="aria-label:remote.screenshot,title:remote.screenshot">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.4l1.3-1.9h5.6L16.1 6h1.4A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/>
+                    <circle cx="12" cy="12.5" r="3.2"/>
+                </svg>
+            </button>
+            <button class="remote-stream-btn remote-stream-rec-btn" id="btn-stream-rec" type="button"
+                    aria-label="Record" title="Record"
+                    data-i18n-attr="aria-label:remote.record,title:remote.record">
+                <span class="remote-stream-rec-icon" aria-hidden="true"></span>
+            </button>
+            <button class="remote-stream-btn remote-stream-close" id="btn-stream-close" type="button"
+                    aria-label="Stop live" title="Stop live"
+                    data-i18n-attr="aria-label:remote.stopStream,title:remote.stopStream">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
+                     stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+                     aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="remote-review" id="remote-review" style="display:none;">
+            <div class="remote-review-card">
+                <h3 class="remote-review-title" id="remote-review-title"></h3>
+                <p class="remote-review-status" id="remote-review-status" style="display:none;"></p>
+                <img class="remote-review-shot" id="remote-review-shot" alt="Captured screen"
+                     style="display:none;" data-i18n-attr="alt:remote.reviewShotAlt">
+                <video class="remote-review-video" id="remote-review-video" controls
+                       playsinline muted autoplay loop style="display:none;"></video>
+                <div class="remote-review-dests" id="remote-review-dests">
+                    <p class="settings-hint" data-i18n="remote.destinations">Destination folders</p>
+                    <div class="remote-destinations" id="remote-stream-destinations"></div>
+                    <p class="settings-hint remote-limit" data-i18n="remote.maxDest">At most 10 folders per send.</p>
+                </div>
+                <div class="remote-review-progress" id="remote-review-progress" style="display:none;">
+                    <div class="remote-progress">
+                        <div class="remote-progress-bar" id="remote-review-progress-bar"></div>
+                    </div>
+                </div>
+                <div class="remote-review-actions">
+                    <button class="btn-unlock remote-review-send" id="btn-stream-send" type="button"
+                            data-i18n="remote.sendCapture">Send</button>
+                    <button class="btn-copy remote-review-resume" id="btn-stream-resume" type="button"
+                            data-i18n="remote.resumeStream">Resume live</button>
+                    <button class="remote-review-close" id="btn-stream-review-close" type="button"
+                            data-i18n="remote.closeStream">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Pairing banner: the busy guard. While a transfer runs the
          overlay must never cover the progress UI, so the unpaired page
          only gets this pill - tapping it opens the overlay by hand. -->
     <button class="pair-banner" id="pair-banner" type="button"
             style="display:none;" data-i18n="pair.banner">Pairing available &#8212; tap to pair</button>
-
-    <!-- Liquid Glass refraction: a gentle turbulence fed into the
-         backdrop filter of .tabs and .drop-zone (see style.css).
-         Only Chromium blends url() into backdrop-filter; app.js adds
-         the .refract class there so other engines keep the plain
-         blur. -->
-    <svg class="svg-defs" aria-hidden="true" focusable="false">
-        <filter id="og-glass" x="-20%" y="-20%" width="140%" height="140%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.010 0.014"
-                          numOctaves="2" seed="7" result="noise"/>
-            <feGaussianBlur in="noise" stdDeviation="6" result="soft"/>
-            <feDisplacementMap in="SourceGraphic" in2="soft" scale="14"
-                               xChannelSelector="R" yChannelSelector="G"/>
-        </filter>
-    </svg>
 
     <script src="/zip.js"></script>
     <script src="/app.js"></script>

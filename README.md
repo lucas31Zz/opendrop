@@ -42,6 +42,13 @@ server running on your machine, nothing goes over the internet.
 - **Web interface** in the browser, no install needed: *Send* and
   *Download* tabs, quota bar up top, session lock; several files per
   send, and whole folders zipped in the browser on their way
+- **Remote access from the phone**: the desktop *Remote* page shows an
+  access code and the destination folders; the phone's *Remote* tab (still
+  reachable while the session is locked) shows live PC info, captures each
+  monitor as a screenshot, sends files to the folders picked on the PC and
+  opens a live screen view with screenshot and recording controls.
+  Recordings switch to a sharper stream while capturing and are repaired
+  before sending so the player has a real timeline and a working seek bar
 - **Share folder**: files dropped in there are offered to other devices,
   downloadable in one click
 - **A workspace in the browser**: the *Download* tab searches, switches
@@ -82,9 +89,10 @@ server running on your machine, nothing goes over the internet.
 
 ### Desktop app
 
-The main window: QR code, server address, session code, receive quota,
-folders, the Start/Stop server action at the bottom of the server sheet,
-and Settings in the header.
+The main window with its side navigation (Home and Remote pages): QR
+code, server address, session code, receive quota, folders, the Start/Stop
+server action at the bottom of the server sheet, and Settings in the
+header.
 
 ![Desktop app - dark](docs/screenshots/desktop.png)
 
@@ -92,10 +100,19 @@ The same window in the light theme (*Settings > Appearance*):
 
 ![Desktop app - light](docs/screenshots/desktop-light.png)
 
-The server sheet (left column) on its own, top to bottom (QR code,
-address, session code, token refresh, folders, quota, Start/Stop action):
+The left side with the folded navigation rail and the server sheet on its
+own, top to bottom (QR code, address, session code, token refresh,
+folders, quota, Start/Stop action):
 
 ![Desktop app - server column](docs/screenshots/desktop-scroll.png)
+
+The **Remote** page: the access code phones type to unlock remote control,
+how many are connected, and the destination folders they may send files
+to. Rotating the code disconnects every phone.
+
+| Dark | Light |
+|---|---|
+| ![Desktop app - Remote page (dark)](docs/screenshots/desktop-remote.png) | ![Desktop app - Remote page (light)](docs/screenshots/desktop-remote-light.png) |
 
 ### Settings
 
@@ -113,7 +130,8 @@ their own:
 ### Web interface
 
 Send files and download from the Share folder directly in your browser —
-no install needed, in the same light/dark theme as the app.
+no install needed, in the same light/dark theme as the app. On phones the
+navigation is a fixed bottom tab bar; from 620px it becomes a side rail.
 
 **Send tab:**
 
@@ -126,6 +144,14 @@ no install needed, in the same light/dark theme as the app.
 | Dark | Light |
 |---|---|
 | ![Web interface - Download (dark)](docs/screenshots/web-download-dark.png) | ![Web interface - Download (light)](docs/screenshots/web-download-light.png) |
+
+**Remote tab** (unlocked with the desktop code): live PC info,
+per-monitor screenshots and live view, file uploads to the selected
+destination folders:
+
+| Dark | Light |
+|---|---|
+| ![Web interface - Remote (dark)](docs/screenshots/web-remote-dark.png) | ![Web interface - Remote (light)](docs/screenshots/web-remote-light.png) |
 
 **Settings panel** (gear, top right):
 
@@ -344,6 +370,13 @@ desktop is present, otherwise open the URL by hand in your browser.
    shown in the desktop app.
 5. Use the **Send** tab to send a file, the **Download** tab to grab the
    ones in the *Share* folder.
+6. Open the **Remote** tab and type the **remote access code** shown on
+   the desktop app's *Remote* page (or pick *New code* there, which
+   disconnects every phone). It shows live PC info, a screenshot button
+   and a *Live* button per monitor, file uploads to the desktop's
+   destination folders, and a live screen view with screenshot and
+   recording controls. Captures and recordings stay in the page until you
+   choose *Send*.
 
 The top line shows `usage / quota` and updates on its own (every 5 s, and
 after each send). Green: under the limit. Red: quota reached.
@@ -383,6 +416,7 @@ Both are changed in **Settings** (browse + Save).
 |---|---|
 | `%LOCALAPPDATA%\OpenDrop\config.json` | folders, port, quota, options |
 | `%LOCALAPPDATA%\OpenDrop\session.json` | current token + session code |
+| `%LOCALAPPDATA%\OpenDrop\remote.json` | remote access code + rotation timestamp |
 | `%LOCALAPPDATA%\OpenDrop\certs\ca.crt` / `ca.key` | local certificate authority (EC P-256, ~20 years) - the trust anchor each device installs once |
 | `%LOCALAPPDATA%\OpenDrop\certs\server.crt` / `server.key` | serving certificate signed by that CA (EC P-256, 397 days) |
 
@@ -402,6 +436,7 @@ folders, though, stay in `~/Downloads/OpenDrop`).
 | `trust_proxy` | `false` | trust `X-Forwarded-For` (known proxies only) |
 | `language` | `en` | interface language: server messages, web UI and desktop app (`en` or `fr`) |
 | `theme` | `dark` | desktop and web appearance (`light` or `dark`) |
+| `remote_destinations` | `[]` | destination folders offered to the phone's Remote tab (empty = receive folder; at most 10 per send) |
 
 To regenerate the certificates: quit OpenDrop, delete the
 `%LOCALAPPDATA%\OpenDrop\certs\` folder, relaunch (see SECURITY.md).
@@ -517,6 +552,7 @@ python -m tests.test_beta --large # 75/75 - file batches, traversal attempts
 python -m tests.test_devices      # 72/72 - device pairing, registered IPs, reset
 python -m tests.test_zip_web      # 47/47 - ZIP64, password zips, browser zip engine
 python -m tests.test_e2e          # 22/22 - multi-browser upload flows
+python -m tests.test_remote       # 228/228 - remote code/sessions, destinations, screenshots, uploads, live stream
 ```
 
 Before building, close the desktop app: a running `OpenDrop.exe` blocks
@@ -540,6 +576,10 @@ documented in [SECURITY.md](SECURITY.md). In short:
 - no encryption at rest: whatever lands on disk is stored in plain text;
   the SHA-256 handed back to the sender isn't compared automatically;
 - anyone holding the token or the session code can send/receive.
+- remote access uses its own code and a scoped token limited to
+  `/api/remote/*`; rotating the code or disconnecting invalidates phone
+  sessions. The phone never sees destination paths, only folder ids, and
+  screenshots/stream frames stay in memory until sent.
 
 ---
 

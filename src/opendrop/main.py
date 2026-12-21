@@ -71,7 +71,8 @@ def main():
                                session_code=previous_code,
                                global_quota_bytes=global_quota_bytes,
                                language=lang,
-                               theme=theme)
+                               theme=theme,
+                               version="1.0.11")
     except PortInUseError as e:
         print(f"\n  {t('Error:', lang)} {e}", flush=True)
         print(f"  {t('An older server is probably still running: stop it,', lang)}",

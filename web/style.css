@@ -1,139 +1,121 @@
 /* ------------------------------------------------------------------
-   OpenDrop web UI - Liquid Glass (iOS 26 style).
+   OpenDrop web UI - "warm minimal" (matches the desktop app).
 
-   Layers of the file:
-     1. Palette tokens (two themes, one set of variables)
-     2. Liquid Glass tokens (three levels: card / floating / active)
-     3. Base + the coloured backdrop the glass needs to exist
-     4. Components (glass surfaces, buttons, inputs)
-     5. Motion (scrollbar pill, springs, elasticity)
-     6. Fallbacks (@supports, reduced motion)
-
-   Rules of the game: every colour, blur and shadow comes from a
-   token - no magic values below. backdrop-filter carries the whole
-   look on the web side; the pre-1.0 desktop app faked the
-   same material with translucent brushes (desktop/OpenDrop/App.axaml).
+   The same terracotta accent, dark coffee surfaces and warm cream light
+   theme as desktop/src/index.css. Solid surfaces, hairline borders and
+   soft shadows replace the old Liquid Glass material.
    ------------------------------------------------------------------ */
 
-/* --- 1. Palette ---------------------------------------------------- */
+/* --- 1. Tokens ----------------------------------------------------- */
 :root {
-    --bg: #0f0f0f;
-    --text: #e0e0e0;
-    --text-dim: #888888;
-    --text-faint: #666666;
-    --text-hint: #555555;
-    --placeholder: #444444;
-    --border: #2a2a2a;
-    --border-strong: #333333;
-    --surface: #1a1a1a;
-    --surface-2: #222222;
-    --surface-3: #333333;
-    --surface-4: #444444;
-    --accent: #4a9eff;
-    --accent-hover: #3a8eef;
-    --accent-soft: rgba(74, 158, 255, 0.06);
-    --on-accent: #ffffff;
-    --success: #4caf50;
-    --danger: #f44336;
-    /* Overlay scrollbar pill: rest, hover, and the glow around it. */
-    --thumb-a: rgba(74, 158, 255, 0.55);
-    --thumb-b: rgba(124, 92, 255, 0.55);
-    --thumb-a-hot: rgba(142, 192, 255, 0.95);
-    --thumb-b-hot: rgba(171, 152, 255, 0.95);
-    --thumb-glow: rgba(74, 158, 255, 0.55);
-    --thumb-glow-hot: rgba(124, 92, 255, 0.9);
+    --bg: #161513;
+    --surface: #201e1b;
+    --surface-2: #2a2723;
+    --surface-3: #34302b;
+    --dz-bg: #24221e;
+    --input: #24221e;
 
-    /* --- Liquid Glass (Dark): a thin white veil over colour. The
-       fill stays low so the mesh behind stays visible; contrast comes
-       from the blur (which averages the backdrop) plus the shadows. */
-    --glass-1: rgba(255, 255, 255, 0.07);   /* level 1: cards */
-    --glass-2: rgba(255, 255, 255, 0.11);   /* level 2: floating */
-    --glass-3: rgba(255, 255, 255, 0.15);   /* hover lift */
-    --glass-edge: rgba(255, 255, 255, 0.14);       /* plain 1px rim */
-    --glass-rim-hi: rgba(255, 255, 255, 0.30);     /* bevel: top-left */
-    --glass-rim-lo: rgba(0, 0, 0, 0.40);           /* bevel: bottom-right */
-    --glass-blur: blur(22px) saturate(170%);
-    --glass-blur-float: blur(30px) saturate(190%);
-    --glass-blur-refract: url(#og-glass) blur(24px) saturate(185%);
-    --glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.35);
-    --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.16),
-                   inset 0 -1px 0 rgba(0, 0, 0, 0.28);
-    /* Accent-tinted glass: the "active material" of the app. */
-    --glass-accent-a: rgba(96, 170, 255, 0.52);
-    --glass-accent-b: rgba(58, 142, 239, 0.34);
-    --glass-accent-edge: rgba(160, 205, 255, 0.45);
-    --glass-danger-a: rgba(255, 110, 96, 0.30);
-    --glass-danger-b: rgba(244, 67, 54, 0.18);
-    --indicator-glow: rgba(74, 158, 255, 0.45);
+    --line: #38342e;
+    --line-strong: #4a453d;
 
-    /* Backdrop mesh: rich enough that the glass has something to
-       bend, quiet enough to stay out of the way. */
-    --mesh-1: rgba(43, 82, 158, 0.55);
-    --mesh-2: rgba(84, 52, 150, 0.50);
-    --mesh-3: rgba(20, 96, 110, 0.45);
-    --orb-a: #3f7fe8;
-    --orb-b: #7c5cff;
-    --orb-c: #1fb8c9;
-    --orb-opacity: 0.38;
+    --text-title: #f1ede4;
+    --text: #e9e4da;
+    --text-dim: #a8a193;
+    --text-faint: #7c766a;
+    --text-hint: #908a7d;
+    --placeholder: #6e695f;
+
+    --accent: #e08a64;
+    --accent-hover: #f0a07e;
+    --accent-pressed: #cf7a55;
+    --accent-soft: rgba(224, 138, 100, 0.14);
+    --accent-line: rgba(224, 138, 100, 0.34);
+    --on-accent: #1f1b17;
+
+    --success: #6fc08f;
+    --success-soft: rgba(111, 192, 143, 0.14);
+    --danger: #de6a5c;
+    --danger-hover: #ec7d70;
+    --danger-soft: rgba(222, 106, 92, 0.14);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-2: 0 12px 34px -12px rgba(0, 0, 0, 0.55),
+        0 2px 6px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 30px 70px -24px rgba(0, 0, 0, 0.7),
+        0 8px 20px -8px rgba(0, 0, 0, 0.4);
+    --backdrop: rgba(0, 0, 0, 0.58);
+
+    --glow-a: rgba(224, 138, 100, 0.10);
+    --glow-b: rgba(120, 160, 220, 0.05);
+
+    --thumb-a: rgba(224, 138, 100, 0.55);
+    --thumb-b: rgba(207, 122, 85, 0.55);
+    --thumb-a-hot: rgba(240, 160, 126, 0.95);
+    --thumb-b-hot: rgba(224, 138, 100, 0.95);
+    --thumb-glow: rgba(224, 138, 100, 0.35);
+
+    --font-ui: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+        Palatino, Georgia, "Times New Roman", serif;
+    --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --radius-sm: 12px;
+    --ease: cubic-bezier(0.22, 0.8, 0.22, 1);
+    --spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
     color-scheme: dark;
 }
 
 [data-theme="light"] {
-    --bg: #f4f5f7;
-    --text: #1b1c1f;
-    --text-dim: #5f636b;
-    --text-faint: #7c8089;
-    --text-hint: #9aa0aa;
-    --placeholder: #a0a5ad;
-    --border: #dfe2e7;
-    --border-strong: #cfd4db;
-    --surface: #ffffff;
-    --surface-2: #eceef2;
-    --surface-3: #e2e5ea;
-    --surface-4: #d4d8de;
-    --accent: #1f6fd0;
-    --accent-hover: #1a5fb4;
-    --accent-soft: rgba(31, 111, 208, 0.07);
-    --on-accent: #ffffff;
-    --success: #2e8b4f;
-    --danger: #d1362f;
-    /* Same keys as Dark (see above): the pill leans on the deep accent. */
-    --thumb-a: rgba(10, 102, 214, 0.5);
-    --thumb-b: rgba(108, 84, 214, 0.5);
-    --thumb-a-hot: rgba(31, 127, 224, 0.9);
-    --thumb-b-hot: rgba(134, 102, 234, 0.9);
-    --thumb-glow: rgba(10, 102, 214, 0.45);
-    --thumb-glow-hot: rgba(108, 84, 214, 0.7);
+    --bg: #f5f2eb;
+    --surface: #fffdf8;
+    --surface-2: #f2ede3;
+    --surface-3: #e9e2d4;
+    --dz-bg: #faf7f0;
+    --input: #faf7f0;
 
-    /* --- Liquid Glass (Light): milk over pastel. The fill is much
-       higher than in dark (0.35-0.6) because white-on-white needs the
-       tint to keep the text readable where an orb passes behind. */
-    --glass-1: rgba(255, 255, 255, 0.42);
-    --glass-2: rgba(255, 255, 255, 0.55);
-    --glass-3: rgba(255, 255, 255, 0.68);
-    --glass-edge: rgba(255, 255, 255, 0.70);
-    --glass-rim-hi: rgba(255, 255, 255, 0.95);
-    --glass-rim-lo: rgba(31, 50, 80, 0.16);
-    --glass-blur: blur(22px) saturate(170%);
-    --glass-blur-float: blur(30px) saturate(190%);
-    --glass-blur-refract: url(#og-glass) blur(24px) saturate(185%);
-    --glass-shadow: 0 18px 44px rgba(31, 50, 80, 0.16), 0 3px 10px rgba(31, 50, 80, 0.10);
-    --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.90),
-                   inset 0 -1px 0 rgba(31, 50, 80, 0.08);
-    --glass-accent-a: rgba(47, 127, 224, 0.94);
-    --glass-accent-b: rgba(31, 111, 208, 0.88);
-    --glass-accent-edge: rgba(255, 255, 255, 0.55);
-    --glass-danger-a: rgba(209, 54, 47, 0.88);
-    --glass-danger-b: rgba(209, 54, 47, 0.78);
-    --indicator-glow: rgba(31, 111, 208, 0.35);
+    --line: #e3ddd0;
+    --line-strong: #d2cabb;
 
-    --mesh-1: rgba(174, 200, 250, 0.75);
-    --mesh-2: rgba(206, 190, 248, 0.70);
-    --mesh-3: rgba(160, 224, 230, 0.65);
-    --orb-a: #a8c8ff;
-    --orb-b: #c3b1f5;
-    --orb-c: #8fdde6;
-    --orb-opacity: 0.55;
+    --text-title: #1e1c18;
+    --text: #2c2923;
+    --text-dim: #6c665b;
+    --text-faint: #928b7c;
+    --text-hint: #7a7468;
+    --placeholder: #a19a8b;
+
+    --accent: #d4734e;
+    --accent-hover: #c46440;
+    --accent-pressed: #b85c38;
+    --accent-soft: #f7e5da;
+    --accent-line: rgba(212, 115, 78, 0.38);
+    --on-accent: #fffaf6;
+
+    --success: #3b8c68;
+    --success-soft: #e1f0e7;
+    --danger: #b8463a;
+    --danger-hover: #a33a2f;
+    --danger-soft: #f7dfdd;
+
+    --shadow-1: 0 1px 2px rgba(30, 28, 24, 0.06);
+    --shadow-2: 0 10px 30px -12px rgba(30, 28, 24, 0.18),
+        0 2px 6px rgba(30, 28, 24, 0.05);
+    --shadow-lg: 0 30px 70px -30px rgba(30, 28, 24, 0.35),
+        0 8px 20px -8px rgba(30, 28, 24, 0.12);
+    --backdrop: rgba(24, 22, 19, 0.34);
+
+    --glow-a: rgba(212, 115, 78, 0.12);
+    --glow-b: rgba(212, 160, 90, 0.07);
+
+    --thumb-a: rgba(212, 115, 78, 0.5);
+    --thumb-b: rgba(180, 140, 90, 0.5);
+    --thumb-a-hot: rgba(196, 100, 64, 0.9);
+    --thumb-b-hot: rgba(212, 115, 78, 0.9);
+    --thumb-glow: rgba(212, 115, 78, 0.3);
+
     color-scheme: light;
 }
 
@@ -143,160 +125,205 @@
     box-sizing: border-box;
 }
 
-/* --- 3. Base + backdrop -------------------------------------------- */
+html {
+    scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+    display: none;
+}
+
+/* --- 2. Base + backdrop -------------------------------------------- */
 body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: var(--font-ui);
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
     display: flex;
-    /* Top-aligned, not centred: with `align-items: center` the whole
-       column re-centres whenever the tab content changes height
-       (drop-zone vs file list), which shoved the logo and tabs up and
-       down by ~100px on every tab switch. The breathing room above the
-       column comes from the viewport-based padding on .container
-       instead, so it is identical on both tabs. */
     align-items: flex-start;
     justify-content: center;
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
 }
 
-/* The material the glass bends: a fixed mesh with three slow orbs.
-   transform/opacity only (compositor-friendly), frozen entirely in
-   reduced motion. It sits behind everything (z-index: -1) and is
-   decorative: aria-hidden in index.html. */
 .bg-mesh {
     position: fixed;
     inset: 0;
     z-index: -1;
-    overflow: hidden;
+    pointer-events: none;
     background:
-        radial-gradient(120% 90% at 12% -10%, var(--mesh-1), transparent 60%),
-        radial-gradient(100% 80% at 110% 25%, var(--mesh-2), transparent 55%),
-        radial-gradient(130% 100% at 50% 115%, var(--mesh-3), transparent 60%);
-}
-
-/* The softness is baked into each gradient: the old filter: blur(70px)
-   cost a giant filtered texture per orb, and (worse) a moving scene
-   behind every backdrop-filter above it. Same colours, same positions,
-   falloff matched to the blurred disc - just nothing left to render
-   per frame. */
-.orb {
-    position: absolute;
-    width: 50vmax;
-    height: 50vmax;
-    border-radius: 50%;
-    opacity: var(--orb-opacity);
-    will-change: transform;
-}
-
-.orb-a {
-    background: radial-gradient(circle closest-side,
-        var(--orb-a) 0%, var(--orb-a) 28%, transparent 88%);
-    top: -14%;
-    left: -16%;
-    animation: drift-a 52s ease-in-out infinite alternate;
-}
-
-.orb-b {
-    background: radial-gradient(circle closest-side,
-        var(--orb-b) 0%, var(--orb-b) 28%, transparent 88%);
-    top: 28%;
-    right: -22%;
-    animation: drift-b 61s ease-in-out infinite alternate;
-}
-
-.orb-c {
-    background: radial-gradient(circle closest-side,
-        var(--orb-c) 0%, var(--orb-c) 28%, transparent 88%);
-    bottom: -28%;
-    left: 18%;
-    animation: drift-c 47s ease-in-out infinite alternate;
-}
-
-/* Touch devices: the mesh is a backdrop, not a show. Frozen, the glass
-   above samples it once instead of re-blurring a scene that changes
-   every frame (the single biggest mobile win: each visible
-   backdrop-filter is one full-screen pass per frame otherwise). The
-   composition - colours and placement - is identical. */
-@media (pointer: coarse) {
-    .orb {
-        animation: none !important;
-        will-change: auto;
-    }
-}
-
-/* Very slow wander (full cycle well past 40s), no blur animation,
-   no layout: the orbs only translate and scale a little. */
-@keyframes drift-a {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(16vmax, 9vmax, 0) scale(1.12); }
-}
-
-@keyframes drift-b {
-    from { transform: translate3d(0, 0, 0) scale(1.08); }
-    to { transform: translate3d(-14vmax, 12vmax, 0) scale(0.96); }
-}
-
-@keyframes drift-c {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(10vmax, -13vmax, 0) scale(1.15); }
-}
-
-.svg-defs {
-    position: absolute;
-    width: 0;
-    height: 0;
-    overflow: hidden;
+        radial-gradient(70% 50% at 50% -8%, var(--glow-a), transparent 68%),
+        radial-gradient(55% 45% at 105% 105%, var(--glow-b), transparent 70%),
+        var(--bg);
 }
 
 .container {
     width: 100%;
-    max-width: 420px;
-    /* Vertical rhythm keyed to the viewport (not the content): the
-       column starts a comfortable way down on tall screens but never
-       moves when the tab - and with it the content height - changes. */
-    padding: clamp(2rem, 7vh, 5rem) 1.5rem 3rem;
+    max-width: 820px;
+    padding: clamp(1.25rem, 5vh, 3.25rem) 0.85rem
+        calc(5rem + env(safe-area-inset-bottom, 0px));
     text-align: center;
 }
 
-/* --- 4. Components ------------------------------------------------- */
+/* App shell: the active page on its own. On phones the navigation is a
+   fixed bottom tab bar, so the Home page keeps its full centred column;
+   from 620px up it becomes a side rail and the Remote page gets a wider
+   column. */
+.shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    justify-content: center;
+    align-items: start;
+}
+.shell-content {
+    min-width: 0;
+}
+.page {
+    min-width: 0;
+    animation: rise-in 0.28s var(--ease);
+}
+.side-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16);
+}
+.side-tab {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: auto;
+    max-width: 168px;
+    min-height: 44px;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease,
+        border-color 0.18s ease, transform 0.18s var(--spring);
+}
+.side-tab svg { flex: none; opacity: 0.82; }
+.side-tab-label {
+    display: inline;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.side-tab:hover {
+    background: var(--surface);
+    color: var(--text-title);
+}
+.side-tab:active { transform: scale(0.95); }
+.side-tab.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--accent);
+}
+.side-tab.active svg { opacity: 1; }
 
-/* iOS Safari: controls opt out of the double-tap zoom (pinch zoom is
-   untouched). A stray double-tap used to zoom the whole glass page -
-   a full-scale repaint that read as a stall on older phones. */
+/* Remote page (top-level, no longer inside Settings). */
+.remote-page {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    text-align: left;
+}
+.remote-page-head { padding: 0 0.15rem; }
+.remote-page-title {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--text-title);
+    text-align: left;
+}
+.remote-page-head .settings-hint {
+    margin: 0.3rem 0 0;
+    text-align: left;
+}
+.remote-page-card {
+    padding: 1.1rem 1.15rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+    text-align: left;
+}
+.remote-page-card .settings-section {
+    margin-top: 1rem;
+    padding-top: 0.95rem;
+    border-top: 1px solid var(--line);
+}
+.remote-page-card > #remote-lock:first-child,
+.remote-page-card #remote-panel > .settings-section:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+}
+.remote-page .btn-dissociate { margin-top: 0; }
+
+/* iOS Safari: controls opt out of the double-tap zoom. */
 button, a, input, label, select,
-.tab, .drop-zone, [class*="-card"], .crumb, .trust-step {
+.tab, .drop-zone, .crumb, .trust-step {
     touch-action: manipulation;
 }
 
-/* Rounded rectangles whose radius eats their padding: a card inside a
-   card gets a proportionally smaller corner (concentric radii). */
-
-.theme-toggle {
+/* --- 3. Logo + floating controls ----------------------------------- */
+.theme-toggle,
+.settings-btn {
     position: fixed;
     top: 14px;
-    right: 14px;
     width: 42px;
     height: 42px;
-    border: 1px solid var(--glass-edge);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
     border-radius: 50%;
-    background: var(--glass-2);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-    color: var(--text);
-    font-size: 1.1rem;
+    background: var(--surface);
+    color: var(--text-dim);
+    font-size: 1.05rem;
     line-height: 1;
     cursor: pointer;
     z-index: 10;
-    overflow: hidden;
-    transition: background 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: var(--shadow-1);
+    transition: background 0.18s ease, color 0.18s ease,
+        border-color 0.18s ease, transform 0.2s var(--spring);
 }
 
-.theme-toggle:hover {
-    background: var(--glass-3);
+.theme-toggle { right: 14px; }
+.settings-btn { right: 64px; }
+
+.theme-toggle:hover,
+.settings-btn:hover {
+    background: var(--surface-2);
+    color: var(--text-title);
+    border-color: var(--line-strong);
 }
 
-.theme-toggle:active {
+.theme-toggle:active,
+.settings-btn:active {
     transform: scale(0.92);
 }
 
@@ -305,50 +332,40 @@ button, a, input, label, select,
 }
 
 .logo-icon {
-    font-size: 3rem;
+    display: inline-flex;
+    width: 58px;
+    height: 58px;
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.28));
+}
+
+.logo-icon svg {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
 .logo h1 {
-    font-size: 1.8rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    margin-top: 0.3rem;
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--text-title);
+    margin-top: 0.35rem;
 }
 
-/* Floating capsule of glass. The indicator inside slides on a spring
-   (app.js), the rim is the masked bevel below. */
+/* --- 4. Tabs ------------------------------------------------------- */
 .tabs {
     position: relative;
     display: flex;
     gap: 0;
-    margin-bottom: 1.8rem;
+    margin-bottom: 1.5rem;
     padding: 4px;
     border-radius: 999px;
-    border: 1px solid var(--glass-edge);
-    background: var(--glass-2);
-    -webkit-backdrop-filter: var(--glass-blur-float);
-    backdrop-filter: var(--glass-blur-float);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
 }
 
-/* Refraction hero #1: the SVG displacement rides the same declaration
-   as the blur, so browsers that cannot blend url() into
-   backdrop-filter keep a perfectly good frosted capsule (and Safari,
-   which may drop the whole url() list, is kept on the plain blur by
-   the .refract switch in app.js). The displacement pass re-renders the
-   backdrop on every change, so it only runs where a pointer drives the
-   scene: fine-pointer devices. Touch keeps the plain blur. */
-@media (pointer: fine) {
-
-    .refract .tabs {
-        -webkit-backdrop-filter: var(--glass-blur-refract);
-        backdrop-filter: var(--glass-blur-refract);
-    }
-}
-
-/* Sliding accent pill. Its position and width are driven by a spring in
-   app.js, so the background glides (with a little overshoot) instead of
-   jumping from one tab to the other. */
 .tab-indicator {
     position: absolute;
     top: 4px;
@@ -357,8 +374,8 @@ button, a, input, label, select,
     width: 0;
     z-index: 0;
     border-radius: 999px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-    box-shadow: 0 2px 12px var(--indicator-glow);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
     pointer-events: none;
     will-change: transform, width;
 }
@@ -367,48 +384,245 @@ button, a, input, label, select,
     position: relative;
     z-index: 1;
     flex: 1;
-    padding: 0.7rem 1rem;
+    padding: 0.68rem 1rem;
     border: none;
     border-radius: 999px;
     background: transparent;
     color: var(--text-dim);
-    font-size: 0.95rem;
-    font-weight: 500;
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
     cursor: pointer;
-    transition: background 0.2s, color 0.2s;
+    transition: color 0.18s ease;
 }
 
 .tab.active {
-    background: transparent;
-    color: var(--on-accent);
+    color: var(--accent);
 }
 
 .tab:not(.active):hover {
-    background: var(--glass-3);
-    color: var(--text);
+    color: var(--text-title);
 }
 
-/* Refraction hero #2 + level-1 card. The dashed drop affordance moved
-   to an inner frame so the outer card can be plain glass. */
+/* --- 5. Shared surfaces + buttons ---------------------------------- */
+.transfer-info,
+.success-msg,
+.error-msg,
+.file-list,
+.session-screen,
+.settings-card,
+.pair-card,
+.quota-bar {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+}
+
+.btn-cancel,
+.btn-new,
+.btn-refresh,
+.btn-download,
+.btn-unlock,
+.btn-scan,
+.drop-btn,
+.btn-copy,
+.btn-newfolder,
+.crumb,
+.btn-dl-sel,
+.trust-mini,
+.trust-done {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0.62rem 1.3rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.18s ease, border-color 0.18s ease,
+        color 0.18s ease, transform 0.18s var(--spring);
+}
+
+.btn-cancel:hover,
+.btn-refresh:hover,
+.btn-scan:hover,
+.drop-btn:hover,
+.btn-copy:hover,
+.btn-newfolder:hover,
+.crumb:hover,
+.trust-mini:hover,
+.trust-done:hover {
+    background: var(--surface-3);
+    border-color: var(--line-strong);
+    color: var(--text-title);
+}
+
+.btn-cancel:active,
+.btn-new:active,
+.btn-refresh:active,
+.btn-download:active,
+.btn-unlock:active,
+.btn-scan:active,
+.drop-btn:active,
+.btn-copy:active,
+.btn-newfolder:active,
+.btn-dl-sel:not(:disabled):active,
+.trust-mini:active,
+.trust-done:active {
+    transform: scale(0.96);
+}
+
+.btn-unlock,
+.btn-new,
+.btn-download,
+.btn-dl-sel {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    box-shadow: 0 4px 14px rgba(224, 138, 100, 0.22);
+}
+
+.btn-unlock:hover,
+.btn-new:hover,
+.btn-download:hover,
+.btn-dl-sel:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--on-accent);
+}
+
+.btn-unlock:disabled,
+.btn-new:disabled,
+.btn-dl-sel:disabled {
+    background: var(--surface-2);
+    border-color: var(--line);
+    color: var(--text-faint);
+    box-shadow: none;
+    cursor: default;
+}
+
+.btn-unlock:disabled:active {
+    transform: none;
+}
+
+.btn-cancel,
+.btn-dissociate {
+    background: var(--danger-soft);
+    border-color: transparent;
+    color: var(--danger);
+}
+
+.btn-cancel:hover {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-accent);
+}
+
+.btn-new { margin-top: 0.5rem; }
+
+.btn-refresh {
+    margin-top: 1rem;
+    font-size: 0.85rem;
+}
+
+.drop-btn {
+    padding: 0.55rem 1rem;
+    font-size: 0.86rem;
+}
+
+/* Inputs */
+.code-input,
+.paste-input,
+.search-input,
+.move-select {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--input);
+    color: var(--text);
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.code-input:focus,
+.paste-input:focus,
+.search-input:focus,
+.move-select:focus,
+.folder-edit:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.code-input::placeholder,
+.paste-input::placeholder,
+.search-input::placeholder {
+    color: var(--placeholder);
+}
+
+.code-input {
+    width: 132px;
+    padding: 0.62rem 0.7rem;
+    font-size: 1.02rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.remote-code-form .code-input {
+    width: 176px;
+    letter-spacing: 0.1em;
+}
+
+.paste-input {
+    flex: 1;
+    min-width: 0;
+    max-width: 260px;
+    padding: 0.62rem 0.75rem;
+    font-size: 0.92rem;
+    letter-spacing: 0.02em;
+    text-align: center;
+}
+
+.unlock-form {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: center;
+    margin-top: 1rem;
+}
+
+.paste-form { margin-top: 0.75rem; }
+
+.unlock-error {
+    color: var(--danger);
+    font-size: 0.82rem;
+    margin-top: 0.55rem;
+    line-height: 1.4;
+}
+
+/* --- 6. Send tab --------------------------------------------------- */
 .drop-zone {
     border-radius: 24px;
     padding: 0.55rem;
     cursor: pointer;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
+    background: var(--dz-bg);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-2);
     overflow: hidden;
-    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.2s var(--spring), border-color 0.18s ease;
 }
 
-@media (pointer: fine) {
-
-    .refract .drop-zone {
-        -webkit-backdrop-filter: var(--glass-blur-refract);
-        backdrop-filter: var(--glass-blur-refract);
-    }
+.drop-zone:hover {
+    border-color: var(--line-strong);
 }
 
 .drop-zone:active {
@@ -416,10 +630,10 @@ button, a, input, label, select,
 }
 
 .drop-zone .drop-zone-content {
-    border: 2px dashed var(--border-strong);
+    border: 1.5px dashed var(--line-strong);
     border-radius: 18px;
-    padding: 2.6rem 1.5rem;
-    transition: border-color 0.2s, background 0.2s;
+    padding: 2.6rem 1.4rem;
+    transition: border-color 0.18s ease, background 0.18s ease;
 }
 
 .drop-zone:hover .drop-zone-content,
@@ -433,69 +647,79 @@ button, a, input, label, select,
 }
 
 .drop-icon {
-    font-size: 2.5rem;
-    display: block;
-    margin-bottom: 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    border-radius: 17px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 0.85rem;
+}
+
+.drop-icon svg {
+    width: 28px;
+    height: 28px;
 }
 
 .drop-zone p {
-    font-size: 1rem;
+    font-size: 0.98rem;
     color: var(--text);
 }
 
 .drop-hint {
-    font-size: 0.85rem !important;
+    font-size: 0.84rem !important;
     color: var(--text-faint) !important;
     margin-top: 0.3rem;
 }
 
-/* The single explicit choice, centred in the column under the hints. */
 .drop-btn-row {
     display: flex;
     justify-content: center;
-    margin-top: 0.7rem;
+    margin-top: 0.8rem;
 }
 
 .transfer-info {
-    margin-top: 1.5rem;
-    padding: 1.3rem 1.4rem;
-    border-radius: 20px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
+    margin-top: 1.4rem;
+    padding: 1.3rem 1.35rem;
     text-align: left;
 }
 
 .filename {
     font-weight: 600;
-    font-size: 1.1rem;
+    font-size: 1.05rem;
+    color: var(--text-title);
     word-break: break-all;
-    margin-bottom: 0.3rem;
+    margin-bottom: 0.25rem;
 }
 
 .filesize {
     color: var(--text-dim);
-    font-size: 0.9rem;
-    margin-bottom: 1.2rem;
+    font-size: 0.88rem;
+    margin-bottom: 1.1rem;
 }
 
-/* Recessed groove the progress fills: the inverse of the glass depth
-   (inner shadow instead of the outer one). */
+.queue-count {
+    display: inline-block;
+    margin: 0.15rem 0 0.5rem;
+    padding: 0.2rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
 .progress-bar-container {
     width: 100%;
     height: 8px;
-    background: rgba(0, 0, 0, 0.22);
+    background: var(--surface-3);
     border-radius: 999px;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35),
-                inset 0 -1px 0 rgba(255, 255, 255, 0.08);
     overflow: hidden;
-    margin-bottom: 0.8rem;
-}
-
-[data-theme="light"] .progress-bar-container {
-    background: rgba(31, 50, 80, 0.10);
+    margin-bottom: 0.75rem;
 }
 
 .progress-bar {
@@ -504,712 +728,79 @@ button, a, input, label, select,
     width: 0%;
     background: linear-gradient(90deg, var(--accent), var(--accent-hover));
     border-radius: 999px;
-    box-shadow: 0 0 10px var(--indicator-glow);
     overflow: hidden;
-    /* Eased instead of linear: the bar catches up then settles. */
-    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width 0.35s var(--ease);
 }
 
-/* Light sweeping across the bar while the transfer runs. */
 .progress-bar::after {
     content: "";
     position: absolute;
     inset: 0;
     background: linear-gradient(100deg,
-        transparent 25%, rgba(255, 255, 255, 0.45) 50%, transparent 75%);
+        transparent 25%, rgba(255, 255, 255, 0.35) 50%, transparent 75%);
     transform: translateX(-100%);
     animation: shimmer 1.6s linear infinite;
 }
 
 .progress-text {
-    font-size: 0.9rem;
-    color: var(--text-dim);
-    margin-bottom: 1.2rem;
-}
-
-/* --- Buttons: glass pills. Primary actions carry the accent glass.
-   No backdrop-filter of their own: a button used to be one full-screen
-   backdrop pass per phone frame, and its gradient fill reads the same
-   over the smooth mesh (or over a card that is already blurred). */
-.btn-cancel,
-.btn-new,
-.btn-refresh,
-.btn-download,
-.btn-unlock,
-.btn-scan,
-.drop-btn {
-    display: inline-block;
-    padding: 0.62rem 1.45rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    font-size: 0.95rem;
-    cursor: pointer;
-    transition: background 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.btn-cancel:active,
-.btn-new:active,
-.btn-refresh:active,
-.btn-download:active,
-.btn-unlock:active,
-.btn-scan:active,
-.drop-btn:active {
-    transform: scale(0.95);
-}
-
-.btn-cancel {
-    background: linear-gradient(180deg, var(--glass-danger-a), var(--glass-danger-b));
-    color: var(--text);
-}
-
-.btn-cancel:hover {
-    background: linear-gradient(180deg, var(--glass-danger-a), var(--glass-danger-a));
-}
-
-.btn-new,
-.btn-download {
-    background: linear-gradient(180deg, var(--glass-accent-a), var(--glass-accent-b));
-    color: var(--on-accent);
-    border-color: var(--glass-accent-edge);
-    box-shadow: 0 6px 18px var(--indicator-glow),
-                inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    text-decoration: none;
-    font-size: 0.9rem;
-}
-
-.btn-new:hover,
-.btn-download:hover {
-    background: linear-gradient(180deg, var(--glass-accent-a), var(--glass-accent-a));
-}
-
-.btn-new {
-    margin-top: 0.5rem;
-}
-
-.btn-refresh,
-.btn-scan,
-.drop-btn {
-    background: var(--glass-2);
-    color: var(--text);
-    box-shadow: var(--glass-inner);
-}
-
-.btn-refresh:hover,
-.btn-scan:hover,
-.drop-btn:hover {
-    background: var(--glass-3);
-    color: var(--text);
-}
-
-.btn-refresh {
-    margin-top: 1rem;
-    font-size: 0.85rem;
-}
-
-/* Drop-zone choice: the neutral glass pill, kept one step smaller than
-   the main action pills so it reads as an inline affordance. */
-.drop-btn {
-    padding: 0.5rem 0.8rem;
     font-size: 0.88rem;
+    color: var(--text-dim);
+    margin-bottom: 1.1rem;
 }
 
-.success-msg {
-    margin-top: 1.5rem;
+.success-msg,
+.error-msg {
+    margin-top: 1.4rem;
     padding: 1.4rem;
-    border-radius: 20px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
 }
 
-.success-icon {
-    font-size: 3rem;
+.success-icon,
+.error-icon {
+    font-size: 2.5rem;
     display: block;
-    margin-bottom: 0.8rem;
+    margin-bottom: 0.7rem;
 }
 
 .success-title {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     font-weight: 600;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.45rem;
     color: var(--success);
 }
 
 .success-filename {
-    font-weight: 500;
+    font-weight: 600;
     word-break: break-all;
 }
 
 .success-size {
     color: var(--text-dim);
-    font-size: 0.9rem;
-    margin-bottom: 0.5rem;
+    font-size: 0.88rem;
+    margin-bottom: 0.45rem;
 }
 
 .success-hash {
     color: var(--text-faint);
     font-size: 0.7rem;
-    font-family: monospace;
+    font-family: var(--font-mono);
     word-break: break-all;
     margin-bottom: 1rem;
-    opacity: 0.7;
-}
-
-.error-msg {
-    margin-top: 1.5rem;
-    padding: 1.4rem;
-    border-radius: 20px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-}
-
-.error-icon {
-    font-size: 3rem;
-    display: block;
-    margin-bottom: 0.8rem;
 }
 
 .error-title {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     font-weight: 600;
     color: var(--danger);
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.45rem;
 }
 
 .error-detail {
     color: var(--text-dim);
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     margin-bottom: 1rem;
 }
 
-/* One blurred container for the whole list (performance rule: the
-   backdrop is sampled once); the rows inside are plain translucency. */
-.file-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.8rem;
-    padding: 0.9rem;
-    border-radius: 20px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-}
-
-.loading {
-    color: var(--text-faint);
-    font-size: 0.9rem;
-    padding: 0.3rem 0.4rem;
-}
-
-.file-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: var(--glass-2);
-    border: 1px solid var(--glass-edge);
-    border-radius: 16px;
-    padding: 1rem 1.2rem;
-}
-
-.file-info {
-    text-align: left;
-    min-width: 0;
-    flex: 1;
-}
-
-.file-name {
-    font-weight: 600;
-    font-size: 0.95rem;
-    word-break: break-all;
-}
-
-.file-size {
-    color: var(--text-faint);
-    font-size: 0.85rem;
-    margin-top: 0.2rem;
-}
-
-.btn-download {
-    padding: 0.5rem 1rem;
-    font-size: 0.85rem;
-    white-space: nowrap;
-}
-
-.empty-msg {
-    color: var(--text-faint);
-    font-size: 0.9rem;
-    padding: 0.6rem 0.4rem 0.2rem;
-}
-
-.empty-hint {
-    font-size: 0.8rem;
-    color: var(--text-hint);
-    margin-top: 0.3rem;
-}
-
-/* Level-1 glass panel around the whole locked-session flow. */
-.session-screen {
-    padding: 1.8rem 1.5rem;
-    border-radius: 24px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-}
-
-.session-icon {
-    font-size: 3rem;
-    display: block;
-    margin-bottom: 0.8rem;
-}
-
-.session-title {
-    font-size: 1.2rem;
-    font-weight: 600;
-    color: var(--accent);
-    margin-bottom: 0.5rem;
-}
-
-.session-detail {
-    color: var(--danger);
-    font-size: 0.9rem;
-    margin-bottom: 0.5rem;
-}
-
-.session-screen .btn-refresh {
-    margin-top: 1.2rem;
-}
-
-.unlock-form {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: center;
-    margin-top: 1rem;
-}
-
-.code-input {
-    width: 120px;
-    padding: 0.6rem 0.7rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 14px;
-    background: var(--glass-1);
-    color: var(--text);
-    font-size: 1.05rem;
-    font-weight: 600;
-    letter-spacing: 0.18em;
-    text-align: center;
-    text-transform: uppercase;
-    font-family: inherit;
-}
-
-.code-input:focus {
-    outline: none;
-    border-color: var(--accent);
-}
-
-.code-input::placeholder {
-    color: var(--placeholder);
-}
-
-.btn-unlock {
-    padding: 0.6rem 1.2rem;
-    background: linear-gradient(180deg, var(--glass-accent-a), var(--glass-accent-b));
-    border-color: var(--glass-accent-edge);
-    color: var(--on-accent);
-    font-size: 0.95rem;
-    font-weight: 500;
-}
-
-.btn-unlock:disabled {
-    background: var(--glass-2);
-    border-color: var(--glass-edge);
-    color: var(--text-faint);
-    cursor: default;
-}
-
-.btn-unlock:disabled:active {
-    transform: none;
-}
-
-.unlock-error {
-    color: var(--danger);
-    font-size: 0.85rem;
-    margin-top: 0.6rem;
-}
-
-/* Pairing paste row on the lock screen: the same glass row as
-   .unlock-form, with a wider field for the 32-char device token. */
-.paste-form {
-    margin-top: 0.75rem;
-}
-
-.paste-input {
-    flex: 1;
-    max-width: 260px;
-    padding: 0.6rem 0.7rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 14px;
-    background: var(--glass-1);
-    color: var(--text);
-    font-size: 0.95rem;
-    letter-spacing: 0.04em;
-    text-align: center;
-    font-family: inherit;
-}
-
-.paste-input:focus {
-    outline: none;
-    border-color: var(--accent);
-}
-
-.paste-input::placeholder {
-    color: var(--placeholder);
-}
-
-.btn-scan {
-    display: block;
-    width: 100%;
-    margin-top: 0.8rem;
-    padding: 0.6rem 1rem;
-}
-
-.scanner {
-    margin-top: 1rem;
-}
-
-.scanner video {
-    display: block;
-    width: 100%;
-    min-height: 200px;
-    border-radius: 16px;
-    border: 1px solid var(--glass-edge);
-    background: #000;
-    object-fit: cover;
-}
-
-.scanner .btn-refresh {
-    margin-top: 0.6rem;
-}
-
-/* Quota strip: glass card, centered text. */
-.quota-bar {
-    text-align: center;
-    margin-bottom: 1rem;
-    padding: 0.7rem 1rem;
-    border-radius: 16px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-inner);
-}
-
-.quota-text {
-    font-size: 0.95rem;
-    font-weight: 600;
-    color: var(--text-dim);
-}
-
-.quota-text.ok {
-    color: var(--success);
-}
-
-.quota-text.full {
-    color: var(--danger);
-}
-
-/* Server not answering any more: never leave the bar blank and silent. */
-.quota-text.offline {
-    color: var(--danger);
-}
-
-/* Glass bevel: one masked pseudo-element draws the bright top-left /
-   dark bottom-right rim on every big glass surface. `mask-composite`
-   carves the 1px padding ring out of the overlay so only the edge
-   shows. Same selector list as the sheen below. */
-.glass-rim::before,
-.theme-toggle::before,
-.settings-btn::before,
-.tabs::before,
-.drop-zone::before,
-.transfer-info::before,
-.success-msg::before,
-.error-msg::before,
-.file-list::before,
-.session-screen::before,
-.settings-card::before,
-.pair-card::before,
-.pair-banner::before,
-.quota-bar::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(135deg,
-        var(--glass-rim-hi), transparent 38%, transparent 62%, var(--glass-rim-lo));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    pointer-events: none;
-}
-
-/* Every surface that carries the bevel needs to be a positioning
-   context for it. The theme toggle is deliberately absent from this
-   list: it is `position: fixed`, which is a containing block of its
-   own - re-declaring `position: relative` on it here would drag it
-   out of the top-right corner (it would flow as a flex sibling of
-   the container, and shove the column off-centre). Same reason keeps
-   .settings-btn (fixed gear), .settings-screen (fixed veil) and
-   .pair-banner (fixed pill) out; only the cards, which are not fixed
-   themselves, join. */
-.tabs,
-.drop-zone,
-.transfer-info,
-.success-msg,
-.error-msg,
-.file-list,
-.session-screen,
-.settings-card,
-.pair-card,
-.quota-bar {
-    position: relative;
-}
-
-/* --- 5. Motion ------------------------------------------------------ */
-
-/* --- Scrollbar: same pill as the desktop app --------------------- */
-/* The native bar is hidden; a 12px gradient pill rides the right edge,
-   fading in while the page moves (or when the pointer comes near) and
-   fading out again once you stop. Hovering makes it bloom and widen,
-   dragging it scrolls exactly like the native bar would. */
-html {
-    scrollbar-width: none;
-}
-
-html::-webkit-scrollbar,
-body::-webkit-scrollbar {
-    display: none;
-}
-
-.scroll-thumb {
-    position: fixed;
-    right: 4px;
-    top: 0;
-    width: 12px;
-    border-radius: 6px;
-    background: linear-gradient(180deg, var(--thumb-a), var(--thumb-b));
-    box-shadow: 0 0 9px var(--thumb-glow);
-    opacity: 0;
-    z-index: 20;
-    cursor: default;
-    touch-action: none;
-    pointer-events: none;
-    will-change: transform, opacity;
-    transform: translateY(var(--y, 0));
-    transition: opacity 0.3s ease, transform 0.16s ease-out,
-        background 0.25s ease, box-shadow 0.25s ease;
-}
-
-.scroll-thumb.visible {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-/* The widen and the bloom: the two states mirror the app's hover. */
-.scroll-thumb:hover,
-.scroll-thumb.dragging {
-    transform: translateY(var(--y, 0)) scale(1.35, 1);
-    background: linear-gradient(180deg, var(--thumb-a-hot), var(--thumb-b-hot));
-    box-shadow: 0 0 14px var(--thumb-glow-hot);
-}
-
-/* --- Content arriving on screen ----------------------------------- */
-@keyframes rise-in {
-    from {
-        opacity: 0;
-        transform: translateY(12px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
-.logo,
-#app,
-.session-screen {
-    animation: rise-in 0.55s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
-}
-
-#app {
-    animation-delay: 0.08s;
-}
-
-/* Switching tabs plays it again: the new page settles in. */
-.tab-content {
-    animation: rise-in 0.3s cubic-bezier(0.2, 0.8, 0.25, 1);
-}
-
-/* --- File list: rows slide in, removed ones slide out -------------- */
-@keyframes card-in {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-    }
-}
-
-@keyframes card-out {
-    to {
-        opacity: 0;
-        transform: translateY(-6px) scale(0.98);
-    }
-}
-
-.file-card {
-    animation: card-in 0.38s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
-    animation-delay: calc(var(--i, 0) * 45ms);
-}
-
-.file-card.leaving {
-    animation: card-out 0.25s ease forwards;
-    pointer-events: none;
-}
-
-/* Keyboard ring: crisp on glass, both themes. */
-:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-/* --- Quota bar: the fill eases into place -------------------------- */
-.quota-track {
-    max-width: 260px;
-    height: 6px;
-    margin: 0 auto 0.55rem;
-    background: rgba(0, 0, 0, 0.22);
-    border-radius: 999px;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
-    overflow: hidden;
-}
-
-[data-theme="light"] .quota-track {
-    background: rgba(31, 50, 80, 0.10);
-}
-
-.quota-fill {
-    height: 100%;
-    width: 0%;
-    border-radius: 999px;
-    background: var(--success);
-    box-shadow: 0 0 8px rgba(76, 175, 80, 0.5);
-    transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1),
-        background 0.4s ease;
-}
-
-.quota-fill.full {
-    background: var(--danger);
-    box-shadow: 0 0 8px rgba(244, 67, 54, 0.5);
-}
-
-/* No limit configured: there is no percentage to show, so the fill
-   sweeps across instead of leaving the track empty. */
-.quota-fill.indeterminate {
-    width: 70px;
-    animation: quota-sweep 1.7s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes quota-sweep {
-    from {
-        margin-left: -80px;
-    }
-    to {
-        margin-left: calc(100% + 10px);
-    }
-}
-
-@keyframes shimmer {
-    to {
-        transform: translateX(100%);
-    }
-}
-
-/* --- 6. Fallbacks --------------------------------------------------- */
-
-/* No backdrop-filter at all: the glass would be a nearly invisible
-   film, so every surface that relies on the blur falls back to the
-   solid surfaces it replaced (buttons and the theme toggle carry no
-   backdrop and keep their gradients everywhere). */
-@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-
-    .tabs,
-    .drop-zone,
-    .transfer-info,
-    .success-msg,
-    .error-msg,
-    .file-list,
-    .session-screen,
-    .settings-card,
-    .pair-card,
-    .pair-banner,
-    .quota-bar {
-        background: var(--surface);
-    }
-
-    .file-card {
-        background: var(--surface-2);
-    }
-}
-
-/* --- Reduced motion: keep every state change, drop the movement ---- */
-@media (prefers-reduced-motion: reduce) {
-
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-    }
-
-    /* The orbs are the only long-running thing on the page: park them
-       outright rather than letting the shorthand above race them. */
-    .orb {
-        animation: none !important;
-    }
-}
-
-/* --- Download workspace: search, views, selection, folders -------- */
-/* No backdrop-filter on any of the small controls (the performance
-   rule): they sit on glass or on the page's own mesh, and their
-   gradients read fine either way. */
-
-.queue-count {
-    display: inline-block;
-    margin: 0.15rem 0 0.4rem;
-    padding: 0.18rem 0.7rem;
-    border-radius: 999px;
-    border: 1px solid var(--glass-accent-edge);
-    background: var(--accent-soft);
-    color: var(--on-accent);
-    font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-}
-
+/* --- 7. Download workspace ----------------------------------------- */
 .list-toolbar {
     margin-bottom: 0.8rem;
 }
@@ -1224,56 +815,42 @@ body::-webkit-scrollbar {
 .search-input {
     flex: 1;
     min-width: 0;
-    padding: 0.55rem 1rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    background: var(--glass-2);
-    color: var(--text);
+    padding: 0.58rem 0.9rem;
     font-size: 0.88rem;
-    box-shadow: var(--glass-inner);
-    outline: none;
-}
-
-.search-input::placeholder {
-    color: var(--text-faint);
-}
-
-.search-input:focus {
-    border-color: var(--accent);
 }
 
 .view-switch {
     display: flex;
     gap: 2px;
     padding: 3px;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    background: var(--glass-2);
-    box-shadow: var(--glass-inner);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
 }
 
 .view-btn {
     width: 28px;
     height: 26px;
     border: none;
-    border-radius: 999px;
+    border-radius: 8px;
     background: transparent;
     color: var(--text-dim);
+    font-family: inherit;
     font-size: 0.78rem;
     font-weight: 700;
     cursor: pointer;
-    transition: background 0.2s, color 0.2s;
+    transition: background 0.18s ease, color 0.18s ease;
 }
 
 .view-btn.active {
-    background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
 }
 
 .sel-bar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
@@ -1288,7 +865,9 @@ body::-webkit-scrollbar {
 }
 
 .select-all input,
-.file-check input {
+.file-check input,
+.remote-dest-row input,
+.settings-check input {
     width: 16px;
     height: 16px;
     margin: 0;
@@ -1299,45 +878,29 @@ body::-webkit-scrollbar {
 .btn-dl-sel {
     margin-left: auto;
     padding: 0.42rem 0.95rem;
-    border: 1px solid var(--glass-accent-edge);
-    border-radius: 999px;
-    background: linear-gradient(180deg, var(--glass-accent-a), var(--glass-accent-b));
-    color: var(--on-accent);
-    font-size: 0.82rem;
-    font-weight: 600;
-    cursor: pointer;
-    box-shadow: 0 4px 12px var(--indicator-glow);
-    transition: opacity 0.2s, transform 0.2s;
+    font-size: 0.8rem;
 }
 
 .btn-dl-sel:disabled {
-    opacity: 0.4;
+    opacity: 0.45;
     box-shadow: none;
-    cursor: default;
-}
-
-.btn-dl-sel:not(:disabled):active {
-    transform: scale(0.95);
 }
 
 .move-select {
-    padding: 0.4rem 0.7rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    background: var(--glass-2);
-    color: var(--text);
-    font-size: 0.8rem;
+    padding: 0.42rem 0.7rem;
+    font-size: 0.78rem;
     cursor: pointer;
+    max-width: 140px;
 }
 
 .move-select:disabled {
-    opacity: 0.4;
+    opacity: 0.45;
     cursor: default;
 }
 
 .dl-status {
     font-size: 0.78rem;
-    color: #e5484d;
+    color: var(--danger);
     flex-basis: 100%;
 }
 
@@ -1346,26 +909,22 @@ body::-webkit-scrollbar {
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-    margin-bottom: 0.7rem;
+    margin-bottom: 0.75rem;
 }
 
 .crumb {
-    padding: 0.32rem 0.8rem;
-    border: 1px solid var(--glass-edge);
+    padding: 0.34rem 0.8rem;
     border-radius: 999px;
-    background: var(--glass-2);
-    color: var(--text);
-    font-size: 0.8rem;
-    cursor: pointer;
-    transition: background 0.2s;
+    font-size: 0.78rem;
 }
 
 .crumb.home {
-    background: var(--glass-3);
+    background: var(--surface-2);
 }
 
 .crumb.current {
     font-weight: 600;
+    color: var(--text-title);
     cursor: default;
 }
 
@@ -1376,18 +935,9 @@ body::-webkit-scrollbar {
 
 .btn-newfolder {
     margin-left: auto;
-    padding: 0.32rem 0.8rem;
-    border: 1px solid var(--glass-edge);
+    padding: 0.34rem 0.8rem;
     border-radius: 999px;
-    background: var(--glass-2);
-    color: var(--text);
-    font-size: 0.8rem;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-.btn-newfolder:hover {
-    background: var(--glass-3);
+    font-size: 0.78rem;
 }
 
 .nf-plus {
@@ -1395,31 +945,96 @@ body::-webkit-scrollbar {
     margin-right: 2px;
 }
 
-/* Folders and the "back" tile inside the list: same glass rows as the
-   files, with a drop ring when a drag hovers them. */
+.file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.85rem;
+    text-align: left;
+}
+
+.loading {
+    color: var(--text-faint);
+    font-size: 0.88rem;
+    padding: 0.3rem 0.35rem;
+    text-align: center;
+}
+
+.file-card,
 .folder-card,
 .back-card {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
-    padding: 0.7rem 1rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 16px;
-    background: var(--glass-2);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 0.9rem 1rem;
+    text-align: left;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.file-card:hover,
+.folder-card:hover,
+.back-card:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-3);
+}
+
+.file-info {
+    text-align: left;
+    min-width: 0;
+    flex: 1;
+}
+
+.file-name {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--text-title);
+    word-break: break-all;
+}
+
+.file-size {
+    color: var(--text-faint);
+    font-size: 0.8rem;
+    margin-top: 0.18rem;
+}
+
+.btn-download {
+    padding: 0.5rem 1rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    flex: none;
+}
+
+.empty-msg {
+    color: var(--text-faint);
+    font-size: 0.9rem;
+    padding: 1rem 0.4rem 0.2rem;
+}
+
+.empty-hint {
+    font-size: 0.8rem;
+    color: var(--text-faint);
+    margin-top: 0.3rem;
+    line-height: 1.45;
+}
+
+/* Folder / back tiles */
+.folder-card,
+.back-card {
     cursor: pointer;
-    animation: card-in 0.38s cubic-bezier(0.2, 0.8, 0.25, 1) backwards;
-    animation-delay: calc(var(--i, 0) * 45ms);
-    transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .folder-card.drop-hover,
 .back-card.drop-hover {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--indicator-glow);
+    box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .folder-icon {
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     line-height: 1;
 }
 
@@ -1428,7 +1043,8 @@ body::-webkit-scrollbar {
     min-width: 0;
     text-align: left;
     font-weight: 600;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
+    color: var(--text-title);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1436,24 +1052,24 @@ body::-webkit-scrollbar {
 
 .folder-count {
     color: var(--text-faint);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
 }
 
 .folder-action {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--glass-edge);
+    border: 1px solid var(--line);
     border-radius: 50%;
-    background: var(--glass-3);
+    background: var(--surface);
     color: var(--text-dim);
     font-size: 0.75rem;
     cursor: pointer;
-    opacity: 0.75;
-    transition: opacity 0.15s;
+    opacity: 0.72;
+    transition: opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .folder-card:hover .folder-action {
@@ -1461,35 +1077,33 @@ body::-webkit-scrollbar {
 }
 
 .folder-action.danger:hover {
-    color: #e5484d;
+    color: var(--danger);
+    border-color: var(--danger);
 }
 
-/* Armed delete: the first tap turns the cross into a red tick, the
-   second one (within the timeout) removes the folder. */
 .folder-action.armed {
-    color: #e5484d;
-    border-color: #e5484d;
+    color: var(--danger);
+    border-color: var(--danger);
     opacity: 1;
-    box-shadow: 0 0 0 2px rgba(229, 72, 77, 0.35);
+    box-shadow: 0 0 0 2px var(--danger-soft);
 }
 
 .folder-edit {
     width: 100%;
     min-width: 0;
-    padding: 0.2rem 0.5rem;
+    padding: 0.22rem 0.5rem;
     border: 1px solid var(--accent);
     border-radius: 8px;
     background: var(--bg);
     color: var(--text);
-    font-size: 0.9rem;
+    font-family: inherit;
+    font-size: 0.88rem;
     font-weight: 600;
     outline: none;
 }
 
-/* The checkbox rides at the left of every file row. */
 .file-card {
     justify-content: flex-start;
-    gap: 10px;
     cursor: grab;
 }
 
@@ -1503,17 +1117,14 @@ body::-webkit-scrollbar {
     flex: none;
 }
 
-/* 2 and 4 per row: the same cards, stood on end. The download pill
-   shrinks to fit the tile (and to a bare arrow on the narrowest). */
+/* 2 and 4 per row */
 .file-list.grid2,
 .file-list.grid4 {
     display: grid;
     gap: 10px;
 }
 
-.file-list.grid2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+.file-list.grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .file-list.grid4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1552,14 +1163,10 @@ body::-webkit-scrollbar {
     font-size: 0.8rem;
 }
 
-.file-list.grid4 .file-name {
-    font-size: 0.72rem;
-}
+.file-list.grid4 .file-name { font-size: 0.72rem; }
 
 .file-list.grid2 .file-size,
-.file-list.grid4 .file-size {
-    font-size: 0.72rem;
-}
+.file-list.grid4 .file-size { font-size: 0.72rem; }
 
 .file-list.grid2 .btn-download,
 .file-list.grid4 .btn-download {
@@ -1584,95 +1191,139 @@ body::-webkit-scrollbar {
     text-align: center;
 }
 
-.file-list.grid4 .folder-name {
-    font-size: 0.72rem;
-}
+.file-list.grid4 .folder-name { font-size: 0.72rem; }
 
 .file-list.grid4 .folder-count,
-.file-list.grid4 .folder-action {
-    display: none;
-}
+.file-list.grid4 .folder-action { display: none; }
 
 .file-list.grid2 .folder-action,
-.file-list.grid4 .folder-action {
-    opacity: 1;
+.file-list.grid4 .folder-action { opacity: 1; }
+
+/* --- 8. Locked session --------------------------------------------- */
+.session-screen {
+    padding: 1.8rem 1.4rem;
 }
 
-/* Same fallback as the panels above: no backdrop support means solid. */
-@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-
-    .folder-card,
-    .back-card {
-        background: var(--surface-2);
-    }
+.session-icon {
+    font-size: 2.5rem;
+    display: block;
+    margin-bottom: 0.7rem;
 }
 
-/* --- Settings (the gear and its overlay) ---------------------------- */
+.session-title {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--text-title);
+    margin-bottom: 0.45rem;
+}
 
-/* Fixed circle one column left of the theme toggle: same material and
-   same bevel (it is in the .glass-rim::before list above). `position:
-   fixed` keeps it out of the position:relative list - the same call
-   the theme toggle gets. Hiding with the app needs no CSS: it lives
-   inside #app, whose display toggle hides the subtree. */
-.settings-btn {
-    position: fixed;
-    top: 14px;
-    right: 64px;
-    width: 42px;
-    height: 42px;
-    border: 1px solid var(--glass-edge);
-    border-radius: 50%;
-    background: var(--glass-2);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-    color: var(--text);
-    font-size: 1.1rem;
-    line-height: 1;
-    cursor: pointer;
-    z-index: 10;
+.session-detail {
+    color: var(--danger);
+    font-size: 0.88rem;
+    margin-bottom: 0.5rem;
+}
+
+.session-screen .btn-refresh {
+    margin-top: 1.1rem;
+}
+
+.btn-scan {
+    display: flex;
+    width: 100%;
+    margin-top: 0.8rem;
+    padding: 0.6rem 1rem;
+}
+
+.scanner { margin-top: 1rem; }
+
+.scanner video {
+    display: block;
+    width: 100%;
+    min-height: 200px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--line);
+    background: #000;
+    object-fit: cover;
+}
+
+.scanner .btn-refresh { margin-top: 0.6rem; }
+
+/* --- 9. Quota strip ------------------------------------------------ */
+.quota-bar {
+    text-align: center;
+    margin-bottom: 1rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--radius-md);
+    box-shadow: none;
+}
+
+.quota-text {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-dim);
+}
+
+.quota-text.ok { color: var(--success); }
+.quota-text.full,
+.quota-text.offline { color: var(--danger); }
+
+.quota-track {
+    max-width: 260px;
+    height: 6px;
+    margin: 0 auto 0.55rem;
+    background: var(--surface-3);
+    border-radius: 999px;
     overflow: hidden;
-    transition: background 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.settings-btn:hover {
-    background: var(--glass-3);
+.quota-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--success);
+    transition: width 0.8s var(--ease), background 0.35s ease;
 }
 
-.settings-btn:active {
-    transform: scale(0.92);
+.quota-fill.full { background: var(--danger); }
+
+.quota-fill.indeterminate {
+    width: 70px;
+    animation: quota-sweep 1.7s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* Dimmed veil over everything: z-30 beats the z-10 toggles, the z-20
-   scroll pill and the page itself. A tap on the veil (not the card)
-   dismisses; the backdrop blur keeps the glass story going. */
-.settings-screen {
+/* --- 10. Overlays: settings + pairing ------------------------------ */
+.settings-screen,
+.pair-screen {
     position: fixed;
     inset: 0;
-    z-index: 30;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 1rem;
-    background: rgba(0, 0, 0, 0.45);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
+    background: var(--backdrop);
     overscroll-behavior: contain;
 }
 
-/* The card: level-1 glass, the bevel rim (both selector lists), tall
-   enough for the three sections and scrollable on short screens. */
-.settings-card {
+.settings-screen { z-index: 30; }
+.pair-screen { z-index: 40; }
+
+.settings-card,
+.pair-card {
     position: relative;
     width: 100%;
-    max-width: 380px;
+    max-width: 420px;
     max-height: calc(100vh - 2rem);
     overflow-y: auto;
-    padding: 1.3rem 1.3rem 1.5rem;
-    border-radius: 24px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
+    padding: 1.35rem;
+    border-radius: 22px;
+    box-shadow: var(--shadow-lg);
+    text-align: left;
+    scrollbar-width: none;
+}
+
+.settings-card::-webkit-scrollbar,
+.pair-card::-webkit-scrollbar {
+    display: none;
 }
 
 .settings-head {
@@ -1682,10 +1333,11 @@ body::-webkit-scrollbar {
     gap: 0.75rem;
 }
 
-.settings-heading {
+.settings-heading,
+.pair-heading {
     font-size: 1.2rem;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--text-title);
 }
 
 .settings-close {
@@ -1695,57 +1347,64 @@ body::-webkit-scrollbar {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--glass-edge);
+    border: 1px solid var(--line);
     border-radius: 50%;
-    background: var(--glass-2);
+    background: var(--surface-2);
     color: var(--text-dim);
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     line-height: 1;
     cursor: pointer;
-    transition: background 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: background 0.18s ease, color 0.18s ease,
+        transform 0.18s var(--spring);
 }
 
 .settings-close:hover {
-    background: var(--glass-3);
-    color: var(--text);
+    background: var(--surface-3);
+    color: var(--text-title);
 }
 
-.settings-close:active {
-    transform: scale(0.92);
-}
+.settings-close:active { transform: scale(0.92); }
 
 .settings-error {
     color: var(--danger);
-    font-size: 0.85rem;
-    margin-top: 0.5rem;
+    font-size: 0.82rem;
+    margin-top: 0.6rem;
+    line-height: 1.4;
 }
 
-/* Three sections, hairline-separated like the desktop's settings. */
 .settings-section {
     margin-top: 1rem;
-    padding-top: 0.9rem;
-    border-top: 1px solid var(--glass-edge);
+    padding-top: 0.95rem;
+    border-top: 1px solid var(--line);
 }
 
 .settings-subtitle {
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.07em;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-faint);
     margin-bottom: 0.6rem;
 }
 
 .settings-hint {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
+    line-height: 1.45;
     color: var(--text-dim);
     margin-bottom: 0.5rem;
 }
 
-.token-label {
-    font-size: 0.8rem;
+.pair-hint {
+    font-size: 0.86rem;
+    line-height: 1.45;
     color: var(--text-dim);
-    margin-bottom: 0.3rem;
+    margin-top: 0.5rem;
+}
+
+.token-label {
+    font-size: 0.76rem;
+    color: var(--text-dim);
+    margin: 0.55rem 0 0.3rem;
 }
 
 .token-row {
@@ -1758,33 +1417,19 @@ body::-webkit-scrollbar {
     flex: 1;
     min-width: 0;
     padding: 0.45rem 0.6rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 12px;
-    background: var(--glass-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--input);
     color: var(--text);
-    font-family: monospace;
-    font-size: 0.8rem;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
     word-break: break-all;
 }
 
 .btn-copy {
     flex: none;
-    padding: 0.45rem 0.95rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    background: var(--glass-2);
-    color: var(--text);
-    font-size: 0.85rem;
-    cursor: pointer;
-    transition: background 0.2s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.btn-copy:hover {
-    background: var(--glass-3);
-}
-
-.btn-copy:active {
-    transform: scale(0.95);
+    padding: 0.45rem 0.9rem;
+    font-size: 0.8rem;
 }
 
 .settings-check {
@@ -1792,106 +1437,96 @@ body::-webkit-scrollbar {
     align-items: center;
     gap: 0.5rem;
     margin-top: 0.7rem;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     color: var(--text-dim);
     cursor: pointer;
-}
-
-.settings-check input {
-    width: 16px;
-    height: 16px;
-    flex: none;
-    accent-color: var(--accent);
-    cursor: pointer;
-}
-
-/* Dissociate: the danger glass of .btn-cancel in pill form; the armed
-   state copies the folder delete's red tick ring. */
-.btn-dissociate {
-    display: block;
-    width: 100%;
-    margin-top: 0.85rem;
-    padding: 0.55rem 1.2rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    background: linear-gradient(180deg, var(--glass-danger-a), var(--glass-danger-b));
-    color: var(--text);
-    font-size: 0.9rem;
-    cursor: pointer;
-    transition: background 0.2s, border-color 0.2s,
-                transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.btn-dissociate:hover {
-    background: linear-gradient(180deg, var(--glass-danger-a), var(--glass-danger-a));
-}
-
-.btn-dissociate:active {
-    transform: scale(0.98);
-}
-
-.btn-dissociate.armed {
-    color: #e5484d;
-    border-color: #e5484d;
-    box-shadow: 0 0 0 2px rgba(229, 72, 77, 0.35);
-}
-
-/* Theme + language choices: the active one wears the accent glass. */
-.settings-row {
-    display: flex;
-    gap: 0.5rem;
 }
 
 .settings-choice {
     flex: 1;
     padding: 0.55rem 0.6rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 14px;
-    background: var(--glass-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
     color: var(--text-dim);
-    font-size: 0.9rem;
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
     cursor: pointer;
-    transition: background 0.2s, border-color 0.2s,
-                transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: background 0.18s ease, border-color 0.18s ease,
+        color 0.18s ease, transform 0.18s var(--spring);
 }
 
 .settings-choice:hover {
-    background: var(--glass-3);
-    color: var(--text);
+    background: var(--surface-3);
+    color: var(--text-title);
 }
 
-.settings-choice:active {
-    transform: scale(0.97);
-}
+.settings-choice:active { transform: scale(0.97); }
 
 .settings-choice.active {
-    background: linear-gradient(180deg, var(--glass-accent-a), var(--glass-accent-b));
-    border-color: var(--glass-accent-edge);
+    background: var(--accent);
+    border-color: var(--accent);
     color: var(--on-accent);
 }
 
-/* Trust steps: a native <details> dressed like the rest of the card -
-   the summary is tappable, the steps read as a quiet list. */
+.settings-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.btn-dissociate {
+    display: block;
+    width: 100%;
+    margin-top: 0.85rem;
+    padding: 0.58rem 1.2rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease,
+        color 0.18s ease, transform 0.18s var(--spring);
+}
+
+.btn-dissociate:hover {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--on-accent);
+}
+
+.btn-dissociate:active { transform: scale(0.98); }
+
+.btn-dissociate.armed {
+    color: var(--danger);
+    background: transparent;
+    border-color: var(--danger);
+    box-shadow: 0 0 0 2px var(--danger-soft);
+}
+
+.pair-card .btn-refresh {
+    display: flex;
+    width: 100%;
+    margin-top: 0.9rem;
+}
+
+/* --- 11. Trust guide + banners ------------------------------------- */
 .trust-steps {
     margin-top: 0.7rem;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     color: var(--text-dim);
 }
 
 .trust-steps summary {
     cursor: pointer;
     color: var(--text);
-    list-style-position: outside;
     padding: 0.15rem 0;
 }
 
-.trust-steps summary::marker {
-    color: var(--text-faint);
-}
-
-.trust-steps[open] summary {
-    margin-bottom: 0.45rem;
-}
+.trust-steps[open] summary { margin-bottom: 0.45rem; }
 
 .trust-list {
     margin: 0;
@@ -1902,17 +1537,11 @@ body::-webkit-scrollbar {
     line-height: 1.45;
 }
 
-/* --- iOS trust guide: 4 steps to the green padlock ----------------- */
-/* iOS refuses every automation here (no API for the profile install or
-   the trust toggle), so this card is a CHECKLIST instead: a step stays
-   ticked (localStorage), the progress line always names the NEXT step,
-   and the address comes from location.origin so step 4 never needs
-   typing. Shown by app.js on iPhone/iPad only. */
 .trust-guide {
     margin-top: 0.7rem;
-    padding: 0.7rem 0.75rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 14px;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
     background: var(--accent-soft);
 }
 
@@ -1929,25 +1558,24 @@ body::-webkit-scrollbar {
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     line-height: 1.45;
     color: var(--text-dim);
 }
 
-.trust-step.done {
-    color: var(--success);
-}
+.trust-step.done { color: var(--success); }
 
 .trust-step-alt {
     display: block;
     margin-top: 0.2rem;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     line-height: 1.4;
     color: var(--text-faint);
 }
 
 .trust-step-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     margin-top: 0.3rem;
 }
@@ -1955,49 +1583,40 @@ body::-webkit-scrollbar {
 .trust-mini,
 .trust-done {
     padding: 0.28rem 0.75rem;
-    border: 1px solid var(--glass-edge);
+    font-size: 0.75rem;
     border-radius: 999px;
-    background: transparent;
-    color: var(--text);
-    font-size: 0.76rem;
-    line-height: 1.3;
-    cursor: pointer;
-    transition: transform 0.12s ease, background 0.12s ease;
 }
 
-.trust-mini:active,
-.trust-done:active {
-    transform: scale(0.97);
+.trust-mini {
+    background: transparent;
 }
 
 .trust-step.done .trust-done {
-    background: linear-gradient(180deg, var(--glass-accent-a), var(--glass-accent-b));
-    border-color: var(--glass-accent-edge);
+    background: var(--accent);
+    border-color: var(--accent);
     color: var(--on-accent);
 }
 
 .trust-origin {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.8rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
     color: var(--text);
     word-break: break-all;
 }
 
 .trust-progress {
     margin: 0.55rem 0 0;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     color: var(--text-faint);
 }
 
 .trust-finish {
     margin: 0.5rem 0 0;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: var(--success);
 }
 
-/* Body-level banner: the entry point from the red Safari interstitial
-   (z-25 = below the settings overlay, above the app shell). */
 .trust-banner {
     position: fixed;
     left: 50%;
@@ -2009,12 +1628,10 @@ body::-webkit-scrollbar {
     gap: 0.2rem;
     max-width: min(94vw, 430px);
     padding: 0.45rem 0.4rem 0.45rem 0.8rem;
-    border: 1px solid var(--glass-edge);
-    border-radius: 999px;
-    background: var(--glass-blur-float);
-    -webkit-backdrop-filter: var(--glass-blur-float);
-    backdrop-filter: var(--glass-blur);
-    box-shadow: var(--glass-shadow);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
 }
 
 .trust-banner-open {
@@ -2026,7 +1643,8 @@ body::-webkit-scrollbar {
     border: 0;
     background: none;
     color: var(--text);
-    font-size: 0.8rem;
+    font-family: inherit;
+    font-size: 0.78rem;
     line-height: 1.35;
     text-align: left;
     cursor: pointer;
@@ -2045,67 +1663,11 @@ body::-webkit-scrollbar {
     border: 0;
     background: none;
     color: var(--text-faint);
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     line-height: 1;
     cursor: pointer;
 }
 
-/* --- Pairing push: overlay + busy banner ---------------------------- */
-/* The veil sits one step above the settings one (z-40): a pairing
-   window is a pushed state and must win over any open overlay. Same
-   dismiss choreography as settings - tap the veil, Escape, or the
-   Close pill - but any of them counts as "not now" for this window. */
-.pair-screen {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
-    background: rgba(0, 0, 0, 0.5);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-    overscroll-behavior: contain;
-}
-
-/* Level-1 glass card with the bevel rim (all three selector lists),
-   scrollable on short screens. */
-.pair-card {
-    width: 100%;
-    max-width: 380px;
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-    padding: 1.3rem;
-    border-radius: 24px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-}
-
-.pair-heading {
-    font-size: 1.2rem;
-    font-weight: 600;
-    color: var(--accent);
-}
-
-.pair-hint {
-    font-size: 0.88rem;
-    color: var(--text-dim);
-    margin-top: 0.5rem;
-}
-
-.pair-card .btn-refresh {
-    display: block;
-    width: 100%;
-    margin-top: 0.9rem;
-}
-
-/* Busy guard: a z-35 glass pill above the transfer UI but under the
-   overlay, pinned bottom-center so it never crowds the gear or the
-   theme toggle. */
 .pair-banner {
     position: fixed;
     left: 50%;
@@ -2113,34 +1675,27 @@ body::-webkit-scrollbar {
     transform: translateX(-50%);
     z-index: 35;
     max-width: calc(100vw - 2rem);
-    padding: 0.6rem 1.1rem;
+    padding: 0.62rem 1.1rem;
     border-radius: 999px;
-    background: var(--glass-1);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-accent-edge);
-    box-shadow: var(--glass-shadow), var(--glass-inner);
-    color: var(--text);
-    font-size: 0.88rem;
+    border: 1px solid var(--accent-line);
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    color: var(--accent);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
     cursor: pointer;
-    transition: background 0.2s,
-                transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: background 0.18s ease, transform 0.2s var(--spring);
 }
 
-.pair-banner:hover {
-    background: var(--glass-3);
-}
+.pair-banner:hover { background: var(--accent-soft); }
+.pair-banner:active { transform: translateX(-50%) scale(0.96); }
 
-.pair-banner:active {
-    transform: translateX(-50%) scale(0.96);
-}
-
-/* --- Send options panel: the pre-flight screen of a batch that needs
-   zipping. Thin layout inside the transfer card - reuses the existing
-   glass controls, no new surface. */
+/* --- 12. Send options panel ---------------------------------------- */
 .send-options-title {
     font-weight: 600;
     font-size: 1rem;
+    color: var(--text-title);
     margin-bottom: 0.4rem;
 }
 
@@ -2156,53 +1711,796 @@ body::-webkit-scrollbar {
     display: flex;
     justify-content: space-between;
     gap: 0.8rem;
-    padding: 0.12rem 0;
-    font-size: 0.85rem;
+    padding: 0.14rem 0;
+    font-size: 0.84rem;
     color: var(--text-dim);
     word-break: break-all;
 }
 
-.send-options-size {
-    flex: none;
-}
+.send-options-size { flex: none; }
 
 .send-options .paste-input {
     display: block;
     width: 100%;
     max-width: none;
     margin-top: 0.5rem;
+    text-align: left;
 }
 
 .send-options .btn-unlock {
-    display: block;
+    display: flex;
     width: 100%;
     margin-top: 0.85rem;
 }
 
-/* --- 7. Touch-device budget (iPhone / iPad) --------------------------
-   Coarse pointers only. The phone's GPU pays for every backdrop-filter
-   pass and for every frame of an entrance that MOVES glass - a
-   translated .tab-content re-blurs each of its panels on every frame,
-   which is the stutter felt on older iPhones. Two dials, composition
-   unchanged:
-     1. entrances become a pure fade (no translateY on the subtree
-        that holds the glass panels);
-     2. the blur radius drops a notch (22/30 -> 15/20px): the same
-        frosted material, ~1/3 less kernel work per pass at 3x DPR.
-   Both rules key on pointer: coarse - fine-pointer devices keep the
-   exact original look. Rollback = delete this block (the pre-perf
-   backup of the web folder lives outside the repo, see the release
-   notes in the ledger). */
-@media (pointer: coarse) {
-    :root,
-    [data-theme="light"] {
-        --glass-blur: blur(15px) saturate(170%);
-        --glass-blur-float: blur(20px) saturate(190%);
-    }
+/* --- 13. Remote page ------------------------------------------------ */
+.remote-live-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.75rem;
+}
 
-    /* Same keyframe names, later rules win outright (keyframes do
-       not merge): on touch the entrances only fade, so the glass
-       behind them never has to re-sample per frame. */
+.remote-live-row .settings-subtitle {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+.remote-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 0 3px var(--success-soft);
+    animation: live-pulse 2.2s ease-in-out infinite;
+}
+
+.remote-live-text {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--success);
+}
+
+.remote-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.remote-info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+    min-width: 0;
+    padding: 0.62rem 0.72rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+}
+
+.remote-info-label {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+}
+
+.remote-info-value {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-title);
+    overflow-wrap: anywhere;
+}
+
+.remote-info-address {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.65rem;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+}
+
+.remote-info-address code {
+    padding: 0.18rem 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--input);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+}
+
+.remote-monitors {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.remote-monitor-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease,
+        transform 0.18s var(--spring);
+}
+
+.remote-monitor-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+}
+
+.remote-monitor-btn:active { transform: scale(0.985); }
+
+.remote-monitor-num {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.remote-monitor-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.remote-monitor-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-title);
+}
+
+.remote-monitor-meta {
+    font-size: 0.74rem;
+    color: var(--text-faint);
+}
+
+.remote-status {
+    margin-top: 0.55rem;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+}
+
+.remote-status.error { color: var(--danger); }
+
+.remote-shot-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin-top: 0.75rem;
+}
+
+.remote-shot {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #000;
+}
+
+.remote-shot-save {
+    padding: 0.45rem 0.9rem;
+    font-size: 0.8rem;
+}
+
+.remote-destinations {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 0.4rem;
+}
+
+.remote-dest-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.remote-dest-row:hover { border-color: var(--line-strong); }
+
+.remote-dest-row.unavailable {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.remote-dest-name {
+    min-width: 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-title);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remote-dest-sub {
+    margin-left: auto;
+    max-width: 42%;
+    font-size: 0.72rem;
+    color: var(--text-faint);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remote-limit {
+    font-size: 0.74rem !important;
+    color: var(--text-faint);
+}
+
+.remote-file-pick {
+    display: block;
+    margin-top: 0.7rem;
+    cursor: pointer;
+}
+
+.remote-file-pick input { display: none; }
+
+.remote-file-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 0.62rem 0.9rem;
+    border: 1.5px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--input);
+    color: var(--text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.remote-file-pick:hover .remote-file-btn {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.remote-file-name {
+    margin-top: 0.4rem;
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+}
+
+.remote-upload-btn {
+    display: flex;
+    width: 100%;
+    margin-top: 0.75rem;
+}
+
+.remote-progress {
+    height: 7px;
+    margin-top: 0.65rem;
+    border-radius: 999px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+
+.remote-progress-bar {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+    transition: width 0.25s var(--ease);
+}
+
+
+/* Responsive navigation: phones keep the bottom tab bar and a full
+   centred page; from 620px the rail moves to the side, unfolds its
+   labels, and the Remote page gets up to 660px of room. */
+@media (min-width: 620px) {
+    .container {
+        padding-bottom: 2.5rem;
+    }
+    .shell {
+        grid-template-columns: 140px minmax(0, 440px);
+        gap: 14px;
+    }
+    .shell.remote-active {
+        grid-template-columns: 140px minmax(0, 660px);
+    }
+    .side-nav {
+        position: sticky;
+        top: 0.75rem;
+        left: auto;
+        right: auto;
+        bottom: auto;
+        z-index: auto;
+        flex-direction: column;
+        gap: 6px;
+        padding: 0;
+        background: transparent;
+        border-top: none;
+        box-shadow: none;
+    }
+    .side-tab {
+        flex: none;
+        width: 100%;
+        max-width: none;
+        min-height: 42px;
+        justify-content: flex-start;
+        padding: 0.62rem 0.8rem;
+        font-size: 0.86rem;
+    }
+}
+
+/* Live-screen viewer */
+body.stream-open { overflow: hidden; }
+
+.remote-monitor-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.remote-monitor-row .remote-monitor-btn {
+    flex: 1;
+    min-width: 0;
+}
+
+.remote-monitor-live {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.85rem;
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease,
+        transform 0.18s var(--spring);
+}
+
+.remote-monitor-live:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast, #fff);
+}
+
+.remote-monitor-live:active { transform: scale(0.96); }
+
+.remote-stream {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.remote-stream-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.remote-stream-top {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.remote-stream-live,
+.remote-stream-rec {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.62rem;
+    border-radius: 999px;
+    background: rgba(16, 15, 14, 0.62);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.remote-stream-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #4ade80;
+    box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.22);
+    animation: live-pulse 2.2s ease-in-out infinite;
+}
+
+.remote-stream-rec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f87171;
+    animation: rec-blink 1.1s ease-in-out infinite;
+}
+
+.remote-stream-rec { font-variant-numeric: tabular-nums; }
+
+.remote-stream-arrow {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 78px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-left: 0;
+    border-radius: 0 14px 14px 0;
+    background: rgba(20, 19, 18, 0.38);
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: left 0.24s var(--ease, ease), background 0.18s ease,
+        width 0.18s ease;
+}
+
+.remote-stream-arrow:hover,
+.remote-stream-arrow:focus-visible {
+    background: rgba(20, 19, 18, 0.7);
+    width: 32px;
+}
+
+.remote-stream.bar-open .remote-stream-arrow { left: 58px; }
+
+.remote-stream-arrow-glyph {
+    display: block;
+    font-size: 1.35rem;
+    line-height: 1;
+}
+
+.remote-stream-shot,
+.remote-stream-close {
+    line-height: 1;
+}
+
+.remote-stream-shot svg,
+.remote-stream-close svg {
+    display: block;
+}
+
+.remote-stream-bar {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    width: 58px;
+    padding: 0.6rem 0.42rem;
+    border-radius: 0 16px 16px 0;
+    background: rgba(20, 19, 18, 0.68);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform 0.24s var(--ease, ease), opacity 0.2s ease;
+}
+
+.remote-stream-bar.hidden {
+    transform: translateY(-50%) translateX(-110%);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.remote-stream-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background 0.16s ease, transform 0.16s ease, opacity 0.16s ease;
+}
+
+.remote-stream-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.remote-stream-btn:active { transform: scale(0.93); }
+.remote-stream-btn:disabled { opacity: 0.4; cursor: default; }
+
+.remote-stream-rec-icon {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #f87171;
+}
+
+.remote-stream-rec-btn.recording {
+    background: rgba(248, 113, 113, 0.24);
+    border-color: rgba(248, 113, 113, 0.7);
+}
+
+.remote-stream-rec-btn.recording .remote-stream-rec-icon {
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    animation: rec-blink 1.1s ease-in-out infinite;
+}
+
+.remote-stream-close { color: rgba(255, 255, 255, 0.72); }
+
+.remote-stream.review .remote-stream-top,
+.remote-stream.review .remote-stream-arrow,
+.remote-stream.review .remote-stream-bar {
+    display: none;
+}
+
+.remote-review {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(8, 8, 8, 0.84);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.remote-review-card {
+    width: 100%;
+    max-width: 420px;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    padding: 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-lg, 0 18px 50px rgba(0, 0, 0, 0.45));
+    text-align: left;
+    scrollbar-width: none;
+}
+
+.remote-review-card::-webkit-scrollbar { display: none; }
+
+.remote-review-title {
+    margin: 0 0 0.6rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-title);
+}
+
+.remote-review-status {
+    margin: 0 0 0.6rem;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+}
+
+.remote-review-status.error { color: var(--danger); }
+
+.remote-review-shot,
+.remote-review-video {
+    display: block;
+    width: 100%;
+    max-height: 42vh;
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #000;
+    object-fit: contain;
+}
+
+.remote-review-dests { margin-bottom: 0.55rem; }
+
+.remote-review-dests .remote-destinations {
+    max-height: 32vh;
+    overflow-y: auto;
+    margin-bottom: 0;
+}
+
+.remote-review-progress { margin-top: 0.2rem; }
+
+.remote-review-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.8rem;
+}
+
+.remote-review-send,
+.remote-review-resume {
+    display: flex;
+    width: 100%;
+    margin-top: 0;
+}
+
+.remote-review-resume {
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--accent);
+}
+
+.remote-review-close {
+    padding: 0.5rem;
+    border: 0;
+    background: none;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.remote-review-close:hover { color: var(--text-title); }
+.remote-review-close:disabled,
+.remote-review-send:disabled,
+.remote-review-resume:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+@keyframes rec-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+
+/* --- 14. Motion ---------------------------------------------------- */
+@keyframes rise-in {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+}
+
+.logo,
+#app,
+.session-screen {
+    animation: rise-in 0.5s var(--ease) backwards;
+}
+
+#app { animation-delay: 0.07s; }
+
+.tab-content {
+    animation: rise-in 0.28s var(--ease);
+}
+
+@keyframes card-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes card-out {
+    to { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+
+.file-card,
+.folder-card,
+.back-card {
+    animation: card-in 0.36s var(--ease) backwards;
+    animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+.file-card.leaving {
+    animation: card-out 0.25s ease forwards;
+    pointer-events: none;
+}
+
+@keyframes shimmer {
+    to { transform: translateX(100%); }
+}
+
+@keyframes quota-sweep {
+    from { margin-left: -80px; }
+    to { margin-left: calc(100% + 10px); }
+}
+
+@keyframes live-pulse {
+    0%, 100% { box-shadow: 0 0 0 3px var(--success-soft); }
+    50% { box-shadow: 0 0 0 5px transparent; }
+}
+
+.scroll-thumb {
+    position: fixed;
+    right: 4px;
+    top: 0;
+    width: 10px;
+    border-radius: 5px;
+    background: linear-gradient(180deg, var(--thumb-a), var(--thumb-b));
+    box-shadow: 0 0 8px var(--thumb-glow);
+    opacity: 0;
+    z-index: 20;
+    cursor: default;
+    touch-action: none;
+    pointer-events: none;
+    will-change: transform, opacity;
+    transform: translateY(var(--y, 0));
+    transition: opacity 0.3s ease, transform 0.16s ease-out,
+        background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.scroll-thumb.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.scroll-thumb:hover,
+.scroll-thumb.dragging {
+    transform: translateY(var(--y, 0)) scale(1.3, 1);
+    background: linear-gradient(180deg, var(--thumb-a-hot), var(--thumb-b-hot));
+    box-shadow: 0 0 12px var(--thumb-glow);
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* --- 15. Fallbacks / device budgets -------------------------------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .settings-screen,
+    .pair-screen {
+        background: var(--backdrop);
+    }
+}
+
+@media (pointer: coarse) {
     @keyframes rise-in {
         from { opacity: 0; }
         to { opacity: 1; }
@@ -2211,5 +2509,32 @@ body::-webkit-scrollbar {
     @keyframes card-in {
         from { opacity: 0; }
         to { opacity: 1; }
+    }
+}
+
+@media (max-width: 380px) {
+    .container { padding-left: 0.7rem; padding-right: 0.7rem; }
+    .side-nav { padding-left: 8px; padding-right: 8px; gap: 6px; }
+    .side-tab { min-height: 42px; border-radius: 11px; }
+    .settings-card, .pair-card { padding: 1.1rem; }
+    .remote-page-card { padding: 0.95rem 0.85rem; }
+    .remote-code-form .code-input { width: 148px; }
+    .session-screen .code-input { width: 118px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    .remote-live-dot,
+    .remote-stream-dot,
+    .remote-stream-rec-dot,
+    .remote-stream-rec-btn.recording .remote-stream-rec-icon {
+        animation: none !important;
     }
 }

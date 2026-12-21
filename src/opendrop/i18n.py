@@ -26,6 +26,15 @@ _TEXT_FR: dict[str, str] = {
     "Invalid session code": "Code de session invalide",
     "Invalid device token": "Jeton d'appareil invalide",
     "Origin not allowed": "Origine non autorisee",
+    # Remote phone access
+    "Invalid remote access code": "Code d'acces distant invalide",
+    "Remote session expired or invalid": "Session distante expiree ou invalide",
+    "Destination folder not available": "Dossier de destination indisponible",
+    "Select at most 10 folders": "Selectionnez au maximum 10 dossiers",
+    "Select at least one folder": "Selectionnez au moins un dossier",
+    "Screen not found": "Ecran introuvable",
+    "Screen capture unavailable": "Capture d'ecran indisponible",
+    "Receive folder": "Dossier de reception",
     # Rate limiting
     "Too many requests, try again in a moment":
         "Trop de requetes, reessayez dans un moment",

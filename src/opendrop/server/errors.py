@@ -70,6 +70,37 @@ class QuotaExceededError(OpenDropError):
     message = "Global receive quota reached"
 
 
+# Remote (phone) access: the code is separate from the session code, and
+# its scoped tokens are rejected by every regular route.
+class RemoteCodeInvalidError(OpenDropError):
+    status = 403
+    message = "Invalid remote access code"
+
+
+class RemoteSessionError(OpenDropError):
+    status = 403
+    message = "Remote session expired or invalid"
+
+
+class RemoteDestinationError(OpenDropError):
+    status = 400
+    message = "Destination folder not available"
+
+
+class RemoteTooManyDestinationsError(RemoteDestinationError):
+    message = "Select at most 10 folders"
+
+
+class ScreenNotFoundError(OpenDropError):
+    status = 404
+    message = "Screen not found"
+
+
+class ScreenUnavailableError(OpenDropError):
+    status = 503
+    message = "Screen capture unavailable"
+
+
 # The message on the exception is always canonical English; translate at
 # the edge so logs and tracebacks stay in one language.
 def format_error_response(exc: Exception, lang: str = "en") -> dict:

@@ -44,6 +44,9 @@ def load_config(directory: str | Path | None = None) -> dict:
         # "dark"). Also published on /api/info so the phone page can
         # follow it.
         "theme": DEFAULT_THEME,
+        # Remote phone upload targets. Empty/missing = the receive folder
+        # is the single implicit destination. A send targets at most 10.
+        "remote_destinations": [],
     }
     if config_path.exists():
         try:
@@ -54,6 +57,15 @@ def load_config(directory: str | Path | None = None) -> dict:
             defaults.update(saved)
         except (json.JSONDecodeError, OSError):
             pass
+    # A settings save before the first engine boot can persist empty
+    # folder fields (the window had nothing to prefill them with). An
+    # empty path can never be created or served, so fall back to the
+    # default folders instead of crashing at startup.
+    for key, getter in (("download_directory", get_default_download_dir),
+                        ("share_directory", get_default_share_dir)):
+        value = defaults.get(key)
+        text = value.strip() if isinstance(value, str) else ""
+        defaults[key] = text if text else str(getter())
     return defaults
 
 
