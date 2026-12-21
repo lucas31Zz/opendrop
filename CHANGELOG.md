@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 Format adapted from [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.1.1] - 2026-12-21
+
+### Fixed
+
+- **Windows binary no longer flagged by Microsoft Defender**: the 1.1.0
+  `OpenDrop.exe` was falsely detected as `Trojan:Win32/Bearfoos.A!ml`
+  (an `!ml` machine-learning heuristic, not a real threat) and
+  quarantined on install. The Windows binary was rebuilt and published as
+  1.1.1; application behavior is unchanged. If 1.1.0 was quarantined,
+  install 1.1.1.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

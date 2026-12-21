@@ -412,7 +412,7 @@ def _state_and_code_tests():
     print("--- Remote code state + rotation (main token only) ---\n")
     _reset_limiters()
     cfg = tempfile.mkdtemp(prefix="od_remote_cfg_", dir=_WORKSPACE)
-    server, port, token = _start_server(config_dir=cfg, version="1.1.0")
+    server, port, token = _start_server(config_dir=cfg, version="1.1.1")
     try:
         code = server.remote.code
         status, _, body = _get(port, "/api/remote/state")
@@ -497,7 +497,7 @@ def _state_and_code_tests():
 def _unlock_and_isolation_tests():
     print("--- Unlock, scoped tokens, live info ---\n")
     _reset_limiters()
-    server, port, token = _start_server(version="1.1.0")
+    server, port, token = _start_server(version="1.1.1")
     try:
         code = server.remote.code
         # Wrong codes / wrong shapes are rejected by the code endpoint.
@@ -557,7 +557,7 @@ def _unlock_and_isolation_tests():
                     "max_destinations"):
             r.check(f"remote info has '{key}'", key in info, sorted(info))
         r.check("remote info reports the passed version",
-                info.get("version") == "1.1.0", info.get("version"))
+                info.get("version") == "1.1.1", info.get("version"))
         r.check("remote info reports the connected session count",
                 info.get("active_sessions") == 1, info.get("active_sessions"))
         r.check("remote info max destinations is 10",
