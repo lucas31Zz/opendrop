@@ -269,6 +269,14 @@ def _remote_access_unit_tests():
                 ra4.active_sessions() == 0
                 and not ra4.validate_session(c)[0]
                 and not ra4.validate_session(d)[0])
+
+        # The scoped token travels in the query string: server logs must
+        # mask it just like the main token (word boundary after rtoken).
+        redacted = server_module._redact_secrets(
+            "GET /api/remote/info?rtoken=SECRETRTOKEN123&monitor=1 HTTP/1.1")
+        r.check("remote token is masked in server logs",
+                "SECRETRTOKEN123" not in redacted
+                and "rtoken=***" in redacted, redacted)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -404,7 +412,7 @@ def _state_and_code_tests():
     print("--- Remote code state + rotation (main token only) ---\n")
     _reset_limiters()
     cfg = tempfile.mkdtemp(prefix="od_remote_cfg_", dir=_WORKSPACE)
-    server, port, token = _start_server(config_dir=cfg, version="1.0.11")
+    server, port, token = _start_server(config_dir=cfg, version="1.1.0")
     try:
         code = server.remote.code
         status, _, body = _get(port, "/api/remote/state")
@@ -456,8 +464,12 @@ def _state_and_code_tests():
         r.check("new code unlocks", status == 200 and data.get("rtoken"),
                 (status, data))
         with open(os.path.join(cfg, "remote.json"), encoding="utf-8") as f:
-            r.check("rotated code is persisted to remote.json",
-                    json.load(f).get("code") == new_code)
+            persisted = json.load(f).get("code")
+        save_config({"remote_destinations": []}, cfg)
+        with open(os.path.join(cfg, "remote.json"), encoding="utf-8") as f:
+            r.check("rotated code persists; config saves keep remote.json",
+                    persisted == new_code
+                    and json.load(f).get("code") == new_code)
 
         # The public discovery route must never expose the remote code.
         status, _, info_body = _get(port, "/api/info")
@@ -485,7 +497,7 @@ def _state_and_code_tests():
 def _unlock_and_isolation_tests():
     print("--- Unlock, scoped tokens, live info ---\n")
     _reset_limiters()
-    server, port, token = _start_server(version="1.0.11")
+    server, port, token = _start_server(version="1.1.0")
     try:
         code = server.remote.code
         # Wrong codes / wrong shapes are rejected by the code endpoint.
@@ -545,7 +557,7 @@ def _unlock_and_isolation_tests():
                     "max_destinations"):
             r.check(f"remote info has '{key}'", key in info, sorted(info))
         r.check("remote info reports the passed version",
-                info.get("version") == "1.0.11", info.get("version"))
+                info.get("version") == "1.1.0", info.get("version"))
         r.check("remote info reports the connected session count",
                 info.get("active_sessions") == 1, info.get("active_sessions"))
         r.check("remote info max destinations is 10",

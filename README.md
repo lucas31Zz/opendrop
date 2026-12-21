@@ -552,7 +552,7 @@ python -m tests.test_beta --large # 75/75 - file batches, traversal attempts
 python -m tests.test_devices      # 72/72 - device pairing, registered IPs, reset
 python -m tests.test_zip_web      # 47/47 - ZIP64, password zips, browser zip engine
 python -m tests.test_e2e          # 22/22 - multi-browser upload flows
-python -m tests.test_remote       # 228/228 - remote code/sessions, destinations, screenshots, uploads, live stream
+python -m tests.test_remote       # 229/229 - remote code/sessions, destinations, screenshots, uploads, live stream, log redaction
 ```
 
 Before building, close the desktop app: a running `OpenDrop.exe` blocks
@@ -571,15 +571,16 @@ documented in [SECURITY.md](SECURITY.md). In short:
 - everything goes over HTTPS, with a certificate from a local CA: trust
   that CA once per device (Settings > Security) and the browser stops
   warning;
-- the token lives in the URL: it can end up in your browser history; the
-  server logs, meanwhile, print `token=***` and `code=***`;
+- the token and the scoped remote token live in the URL: they can end up
+  in your browser history; the server logs, meanwhile, print `token=***`,
+  `rtoken=***`, `code=***` and `device=***`;
 - no encryption at rest: whatever lands on disk is stored in plain text;
   the SHA-256 handed back to the sender isn't compared automatically;
-- anyone holding the token or the session code can send/receive.
+- anyone holding the token or the session code can send/receive;
 - remote access uses its own code and a scoped token limited to
   `/api/remote/*`; rotating the code or disconnecting invalidates phone
-  sessions. The phone never sees destination paths, only folder ids, and
-  screenshots/stream frames stay in memory until sent.
+  sessions. The phone sees destination ids and display names but never
+  full paths, and screenshots/stream frames stay in memory until sent.
 
 ---
 
@@ -587,7 +588,7 @@ documented in [SECURITY.md](SECURITY.md). In short:
 
 | Folder | Role |
 |---|---|
-| `src/opendrop/` | Python server (HTTPS, routes, sessions, quota, TLS) |
+| `src/opendrop/` | Python server (HTTPS, routes, sessions, quota, TLS, remote access) |
 | `desktop/` | Tauri desktop app: `desktop/src` (React + TypeScript frontend), `desktop/src-tauri` (Rust core: engine spawn, tray/window, updater) |
 | `web/` | web interface (`index.html`, `app.js`, `style.css`) |
 | `packaging/` | Windows installer (Inno Setup) and Linux scripts (install/uninstall) |
@@ -616,10 +617,11 @@ documented in [SECURITY.md](SECURITY.md). In short:
 |---|---|
 | `src/opendrop/main.py` | entry point: config, IP/port, token, QR, headless JSON |
 | `src/opendrop/server/` | HTTPS server: routes (`server.py`), multipart parsing (`multipart.py`), quota (`quota.py`), sessions (`session.py`), rate limits (`rate_limit.py`), typed errors (`errors.py`) |
-| `src/opendrop/security/` | tokens, session state, path/file-name validation, TLS certificate |
+| `src/opendrop/security/` | tokens, session state, remote code + scoped sessions, device registry, path/file-name validation, TLS certificate |
+| `src/opendrop/remote/` | per-monitor screen capture and the MJPEG live stream, remote upload staging |
 | `src/opendrop/config/`, `network/`, `qr/`, `i18n.py` | configuration, local IP and free port, QR rendering, translations |
-| `web/` | the phone UI: one `fetch` per API route (`/api/info`, `/api/upload`, `/api/files`, `/api/quota`, `/api/download/<name>`, `/api/session/unlock`); `/api/progress` exists server-side but no client calls it yet |
-| `desktop/src-tauri/src/main.rs` | the desktop core: `spawn_engine` (interpreter resolution: installer `venv` first, then PATH, `PYTHONPATH` for the repo layout), orphan reaping, tray and window (one window per machine, close-to-hide), the updater (GitHub releases, `vX.Y.Z` tags, per-OS asset, SHA-256 digest, Windows `runas` / Linux `pkexec`) |
+| `web/` | the phone UI: one `fetch` per API route (`/api/info`, `/api/upload`, `/api/files`, `/api/quota`, `/api/download/<name>`, `/api/session/unlock`, `/api/remote/*`); `/api/progress` exists server-side but no client calls it yet |
+| `desktop/src-tauri/src/main.rs` | the desktop core: `spawn_engine` (interpreter resolution: installer `venv` first, then PATH, `PYTHONPATH` for the repo layout), orphan reaping, remote code commands, tray and window (one window per machine, close-to-hide), the updater (GitHub releases, `vX.Y.Z` tags, per-OS asset, SHA-256 digest, Windows `runas` / Linux `pkexec`) |
 | `desktop/src/App.tsx`, `desktop/src/whatsnew.ts` | the React UI: settings pane, update toast, one `invoke` per Tauri command; `whatsnew.ts` holds the FR + EN release note shown once per version; the server tree is killed when the app exits |
 | `.github/workflows/` | `tests.yml` (suites), `desktop.yml` (build), `release.yml` (assets attached to the release on a `v*` tag) |
 

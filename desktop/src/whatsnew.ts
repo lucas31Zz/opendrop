@@ -6,28 +6,28 @@
 import type { Lang } from "./strings";
 
 /** The version this note belongs to - must equal tauri.conf.json. */
-export const WHATSNEW_VERSION = "1.0.11";
+export const WHATSNEW_VERSION = "1.1.0";
 
 /** localStorage key: written once the note has been dismissed for `v`. */
 export const whatsnewKey = (v: string) => `opendrop-whatsnew-${v}`;
 
 export const WHATSNEW_TITLE: Record<Lang, string> = {
-  fr: "Quoi de neuf dans OpenDrop 1.0.11",
-  en: "What's new in OpenDrop 1.0.11",
+  fr: "Quoi de neuf dans OpenDrop 1.1.0",
+  en: "What's new in OpenDrop 1.1.0",
 };
 
 export const WHATSNEW: Record<Lang, string[]> = {
   fr: [
-    "Refonte « warm minimal » de l'app de bureau : palette crème et terracotta, titres serif, cartes douces et animations dans les deux thèmes.",
-    "La fenêtre s'adapte au plein écran : la fiche serveur occupe toute la hauteur, le QR et les textes grandissent, la barre des fichiers tient sur une ligne et les Paramètres s'agrandissent avec leur propre pied.",
-    "Les Paramètres passent dans l'en-tête et Démarrer / Arrêter le serveur en bas de la fiche serveur ; la capsule flottante disparaît.",
-    "Nouvelle icône d'application : la tuile sombre avec la flèche d'upload terracotta, du bureau au favicon.",
+    "Accès distant depuis le téléphone : la page Distant affiche un code d'accès et les dossiers de destination ; l'onglet Distant du téléphone (toujours accessible même session verrouillée) montre les infos du PC en direct, capture chaque écran et envoie des fichiers vers les dossiers choisis.",
+    "Vue en direct de l'écran : flux ~60 i/s avec capture d'écran et enregistrement vidéo, barre latérale repliable et aperçu avant l'envoi. Les enregistrements passent sur un flux plus net pendant la capture et sont réparés pour une lecture avec barre de progression et déplacement dans le temps.",
+    "Nouvelle navigation : barre latérale dans l'app de bureau (Accueil / Distant) et onglets fixes en bas sur téléphone, avec une mise en page qui s'adapte du petit écran au plein écran.",
+    "Les dossiers de destination se gèrent sur la page Distant (enregistrement automatique, 10 dossiers maximum par envoi) ; les Paramètres ne s'en occupent plus. Le code d'accès se change uniquement depuis le bureau et déconnecte les téléphones.",
   ],
   en: [
-    "Warm-minimal redesign of the desktop app: cream and terracotta palette, serif titles, softer cards and animations in both themes.",
-    "The window adapts to full screen: the server sheet fills the height, the QR code and type scale up, the files toolbar fits on one row and Settings grows with its own footer.",
-    "Settings moved to the header and Start/Stop server to the bottom of the server sheet; the floating capsule is gone.",
-    "New app icon: the dark tile with the terracotta upload glyph, from desktop to favicon.",
+    "Remote access from the phone: the Remote page shows an access code and destination folders; the phone's Remote tab (still reachable while the session is locked) shows live PC info, captures each monitor and sends files to the folders picked on the PC.",
+    "Live screen view: ~60 fps stream with screenshot and recording controls, a collapsible side bar and review before sending. Recordings switch to a sharper stream while capturing and are repaired so the player has a real timeline and a working seek bar.",
+    "New navigation: a side rail in the desktop app (Home / Remote) and fixed bottom tabs on phones, with a layout that adapts from small screens to full screen.",
+    "Destination folders are managed on the Remote page (auto-saved, at most 10 per send) instead of Settings. The access code can only be changed from the desktop and disconnects every phone.",
   ],
 };
 

@@ -5,6 +5,70 @@ All notable changes to this project are documented in this file.
 Format adapted from [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.1.0] - 2026-12-21
+
+### Added
+
+- **Remote access from the phone**: the desktop app has a new **Remote**
+  page showing an access code and the destination folders the phone may
+  send files to. The code is 8 unambiguous characters (ABCD-EFGH), lives
+  in `remote.json`, is generated automatically on first start and rotates
+  only from the desktop (main-token route / Tauri command), which also
+  disconnects every phone. The phone's **Remote** tab stays reachable
+  while the regular session is locked; entering the code exchanges it for
+  a scoped token limited to `/api/remote/*` (8 h, in memory). The phone
+  then sees live PC info (hostname, OS, version, uptime, address),
+  captures any monitor as a PNG, and uploads files to the destination
+  folders configured on the PC (at most 10 per send; the phone picks
+  folder ids, never paths, and never sees full paths). Remote uploads are
+  staged outside every destination and copied into each selected folder
+  with uniquified names when the last slice lands.
+- **Live screen view**: a ~60 fps MJPEG preview per monitor in the phone
+  page, with screenshot and recording controls in a collapsible side bar.
+  Screenshots and recordings stay in the page until the user chooses
+  *Send* to the selected destination folders. While recording, the
+  server switches to a sharper stream profile (`hq=1`: 1920 px max, JPEG
+  quality 82) instead of the 1280 px / q55 preview, so the captured video
+  stays readable.
+- **Destination folder management** on the desktop **Remote** page, saved
+  automatically to `remote_destinations` in `config.json` (Settings no
+  longer sends that field). The remote module lives in
+  `src/opendrop/remote/` (screen capture/stream, upload staging) and
+  `src/opendrop/security/remote.py` (code + scoped sessions).
+
+### Changed
+
+- **Navigation redesign**: the desktop window gains a side rail (Home and
+  Remote pages) that folds to an icon column in narrow windows; the web
+  interface uses a fixed bottom tab bar below 620 px and a side rail from
+  620 px, with full-width centred content on phones.
+- **Service worker cache bumped to `opendrop-shell-v8`** for the new web
+  shell and Remote page.
+
+### Fixed
+
+- **Recorded videos are seekable**: WebM recordings made by the phone are
+  repaired in the browser before review/sending (finite Duration, known
+  Segment size, SeekHead + Cues rebuilt around the existing clusters), so
+  the player shows a real timeline and the seek bar jumps to the chosen
+  time instead of being stuck at the live edge. MP4 output is untouched.
+- **Remote tokens are masked in server logs**: the sensitive-query filter
+  now also matches `rtoken=...` (`rtoken=***`) as well as `token=`,
+  `code=` and `device=`.
+- **Regenerated screenshots**: all fifteen README screenshots were
+  recaptured in dark and light themes, including the new desktop and web
+  Remote pages.
+
+### Tests
+
+- **New `tests.test_remote` suite (229 checks)**: remote code generation,
+  persistence and rotation, scoped-token isolation (regular and main-only
+  routes reject `rtoken`, remote routes reject session tokens),
+  destination selection and the 10-folder cap, staged multi-destination
+  uploads and cleanup, per-monitor screenshots, live MJPEG stream and HQ
+  profile, rate limits and log redaction. CI now runs it alongside the
+  existing suites.
+
 ## [1.0.11] - 2026-12-19
 
 ### Changed

@@ -31,15 +31,16 @@ python -m tests.test_routes       # 50
 python -m tests.test_paths        # 41
 python -m tests.test_quota        # 40
 python -m tests.test_sessions     # 34
-python -m tests.test_tls          # 15
+python -m tests.test_tls          # 29
 python -m tests.test_server       # 42
 python -m tests.test_beta         # 63
 python -m tests.test_devices      # 72
 python -m tests.test_zip_web      # 47
+python -m tests.test_remote       # 229
 python -m tests.test_e2e          # 22
 ```
 
-Eleven suites, 461 checks in total.
+Twelve suites, 704 checks in total.
 
 - Every suite exits with a non-zero status when it fails.
 - `python -m tests.test_beta --large` (75) is slower: run it before merging
@@ -58,7 +59,7 @@ Eleven suites, 461 checks in total.
   lines.
 - No new dependency without discussing it first (issues).
 - No secrets, keys, certificates, or personal paths in the repo
-  (`config.json`, `session.json`, `certs/` stay out of it).
+  (`config.json`, `session.json`, `remote.json`, `certs/` stay out of it).
 - If a suite gains or loses checks, update the counts in the README (the
   *Tests* section) and `CHANGELOG.md`.
 

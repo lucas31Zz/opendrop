@@ -37,6 +37,20 @@ Install and getting started: see [README.md](README.md).
   unlocked device gets its own token, no rights are granular
 - Every route marked "token required" in the section 5 table is enforced
   server-side; a missing or expired token gives 403
+- **Remote access has its own 8-character access code** (`ABCD-EFGH`,
+  31^8 = 852 891 037 441 combinations, grouped, constant-time compare,
+  case/separator insensitive) stored in `remote.json` beside
+  `config.json`/`session.json`, generated automatically on first start and
+  rotated only from the desktop (main-token route / Tauri command); phones
+  never rotate it and `/api/info` never exposes it. Unlock attempts are
+  capped at 5 / minute / IP, and rotation disconnects every phone
+- A phone that unlocks the remote code gets a **scoped `rtoken`** (32
+  random characters, 8 h default TTL, kept in memory only, one per
+  unlock). It is accepted only by `/api/remote/*` via `rtoken=`; regular
+  `/api/*` token checks never accept it, remote routes reject regular
+  session tokens, and state/rotate need the main token.
+  `POST /api/remote/disconnect` invalidates the caller's token and
+  rotation clears every remote session
 
 ### 2. Dangerous paths
 
@@ -48,6 +62,19 @@ Install and getting started: see [README.md](README.md).
   with `realpath`): any attempt to get out of the folder (`..`, the `/`
   separator, a symlink) gives 400 "Path not allowed"
 - Only files inside the share folder are downloadable
+- Remote uploads never take paths from the phone: they carry destination
+  ids picked from the server-side `remote_destinations` config (at most
+  10 per send). Unknown/negative/out-of-range ids, missing or non-folder
+  destinations and more than 10 ids are rejected before the body is read;
+  when the list is empty only the implicit receive-folder id is accepted.
+  The file goes through the same filename sanitization and is staged in a
+  per-server temporary folder outside every destination; it is copied
+  into each selected folder with its own uniquified name when the last
+  slice arrives, and staging is removed on finish/cancel/stop
+- Screenshots and live frames stay in memory (Windows captures a PNG into
+  a PowerShell MemoryStream, live frames are GDI/Pillow JPEG in RAM);
+  other platforms capture to a temporary file removed in `finally`.
+  Nothing from a screenshot or a recording is written to the PC
 
 ### 3. Denial of service
 
@@ -56,6 +83,14 @@ Install and getting started: see [README.md](README.md).
   - Download: 30 requests / minute
   - General (all /api/ and /qr routes): 120 requests / minute
   - Session unlock: 5 requests / minute
+  - Remote unlock: 5 requests / minute
+  - Remote screenshot: 20 requests / minute
+  - Remote live stream opens: 12 requests / minute, at most 4 streams
+    concurrently server-wide, each capped at 30 minutes; stream writes
+    time out after 12 s
+  - Remote uploads: the same 10 new uploads / minute and 240 slices /
+    minute per IP as regular uploads; abandoned staging slices are pruned
+    after 12 h and the staging folder is deleted when the engine stops
 - No fixed size limit: the optional global quota (507) is the only
   size-based refusal, and the rate limits above still apply. The request
   body is strictly bounded by Content-Length: lying about the length
@@ -75,6 +110,9 @@ Install and getting started: see [README.md](README.md).
 - The `Server` header only carries `OpenDrop`, no Python version
 - HTML error responses are short, escaped, and carry the same security
   headers as everything else
+- Remote endpoints answer only with a valid scoped token; the phone's
+  destination list carries ids, a display name and the parent folder name,
+  never the full path; `/api/info` carries no remote code or remote state
 
 ### 5. Routes and tokens
 
@@ -97,7 +135,15 @@ Truth table tested by `python -m tests.test_routes`:
 | `POST /api/device/reset` | main token only | rotates device_token, removes ALL records, invalidates their sessions (main/QR kept) |
 | `POST /api/device/pairing` | main token only | opens the 60 s pairing window |
 | `POST /api/settings` | main token or registered IP | language + theme, normalized then persisted to config.json; a code-unlocked guest token is refused |
-| `GET /api/info` | public | discovery route (ip + port) for the desktop app and the probe; the `session` block (active session count, duration) only goes out to a valid token holder, and a bad token gives 403 |
+| `POST /api/remote/unlock` | remote access code | rate limit 5/min per IP; response = scoped `rtoken` (8 h default), kept in memory |
+| `POST /api/remote/disconnect` | rtoken | invalidates the caller's remote session |
+| `GET /api/remote/info` | rtoken | live PC info, monitors, destination ids/display names (no full paths) |
+| `POST /api/remote/screenshot` | rtoken | PNG bytes in memory, rate limit 20/min per IP |
+| `GET /api/remote/stream` | rtoken | MJPEG live screen; 12 opens/min/IP, 4 concurrent, 30 min cap; `hq=1` selects the sharper recording profile |
+| `POST /api/remote/upload` | rtoken | staged upload to selected destination ids (max 10), upload limits apply |
+| `GET /api/remote/state` | main token only | current remote code, rotation timestamp, active remote sessions |
+| `POST /api/remote/rotate` | main token only | rotates the remote code and invalidates every remote session |
+| `GET /api/info` | public | discovery route (ip + port) for the desktop app and the probe; the `session` block (active session count, duration) only goes out to a valid token holder, and a bad token gives 403; never any remote code/state |
 | `GET /`, `/style.css`, `/app.js` | public | web interface shell, no secrets |
 | `GET /ca.crt` | public | the local CA certificate (trust anchor, no secret, no private key) served as a download; tested by `tests.test_tls` |
 | unknown `/api/*` route | - | 404 JSON `{"error": ..., "code": 404}` |
@@ -106,6 +152,11 @@ Truth table tested by `python -m tests.test_routes`:
 - Neither the token nor the session code shows up in HTML pages, errors, or
   `/api/info`; only `/qr` (by design) and the `POST /api/session/unlock`
   response (delivered to whoever holds the code) carry the token
+- The remote code appears only in `remote.json`, the main-token-only
+  `/api/remote/state`/`rotate` responses and the desktop Remote page; it
+  is never in `/api/info`, `/qr` or regular responses. `remote.json` is
+  separate from `config.json` like `session.json`, so config saves never
+  rewrite it (tested by `tests.test_remote`)
 - Device pairing state lives in `devices.json` (config folder): the
   long-lived device token, one record per paired device (IP, user agent,
   device id, `share_info`, pairing date) plus the `revoked` tombstones
@@ -134,10 +185,11 @@ Tested by `python -m tests.test_paths`:
 - Disk write errors (`DiskError`) only carry the system reason
   (`[Errno 28] No space left on device`): no file or folder name, so it
   shows up neither in the 507 response nor in the error message displayed
-- Server logs mask secrets: `?token=...`, `?code=...` and `?device=...`
-  are replaced with `token=***` / `code=***` / `device=***` before
-  printing. Piping the server's output to a file therefore puts neither
-  the token, the code nor the (long-lived) device token on disk
+- Server logs mask secrets: `?token=...`, `?rtoken=...`, `?code=...` and
+  `?device=...` are replaced with `token=***` / `rtoken=***` /
+  `code=***` / `device=***` before printing. Piping the server's output
+  to a file therefore puts neither the token, the scoped remote token,
+  the code nor the (long-lived) device token on disk
 - The assets (`/`, `/style.css`, `/app.js`) contain no local path: the
   interface only knows relative URLs
 - The receive folder and the share folder are shown in the app's Settings:
@@ -170,6 +222,12 @@ Tested by `python -m tests.test_paths`:
 - Anyone with the token can send/receive files
 - Access security rests on the cryptographic unpredictability of the token
   (32 random characters)
+- The remote access code is a bearer secret like the session code: anyone
+  who learns it while the server runs can view live PC info and the
+  screen, take screenshots and send files to the configured destinations
+  until it is rotated or the server stops
+- Remote screenshots and live view show the whole monitor, including any
+  other window content on that screen
 
 ### Data
 
@@ -436,8 +494,9 @@ Python 3.12, no external framework):
 | `python -m tests.test_devices` | device pairing: registry, registered-IP trust, pairing quotas, dissociate vs reset, revocation tombstones | 72/72 |
 | `python -m tests.test_zip_web` | browser zip engine: streaming ZIP64, progress/cancel, ZipCrypto round-trip verified by Python's `zipfile` | 47/47 |
 | `python -m tests.test_e2e` | multi-browser UI flows against the real HTTPS server: uploads (single- and two-slice), cancel, Range resume, the `beforeunload` guard, the PWA service worker, the trust guides, the `#pair=` pairing overlay vs a desktop Disconnect | 22/22 |
+| `python -m tests.test_remote` | remote code/session isolation, destination ids and 10-folder cap, staged multi-destination uploads, screenshots in memory, live stream + HQ profile, rate limits, log redaction | 229/229 |
 
-Eleven suites, 475 checks in total.
+Twelve suites, 704 checks in total.
 
 ---
 
@@ -455,7 +514,11 @@ Eleven suites, 475 checks in total.
 | DoS by requests | Rate limiting per IP | Done |
 | Stack trace leak | No tracebacks in responses | Done |
 | Absolute path leak | Responses with no server path (upload = name + size + hash), disk errors with no path | Done |
-| Secret leak in logs | `token=`, `code=` and `device=` replaced with `***` in the server logs | Done |
+| Secret leak in logs | `token=`, `rtoken=`, `code=` and `device=` replaced with `***` in the server logs | Done |
+| Brute force on the remote code | 8-character code (31^8), 5 tries / minute / IP, rotation on demand from the desktop only | Done |
+| Remote token scope/expiry | scoped `rtoken` only accepted by `/api/remote/*`, 8 h TTL in memory, rotation/disconnect invalidates | Done |
+| Remote destination abuse | server-side ids only (never paths), 10-folder cap, validated before the body, staged outside destinations | Done |
+| Remote capture resource use | per-IP screenshot/stream limits, 4 concurrent streams, 30 min cap, in-memory frames | Done |
 | Network interception | HTTPS enforced (TLS 1.2+), certificate from the local CA | Done |
 | Encryption in transit | HTTPS enforced on every API route | Done |
 | Encryption at rest | Not protected | Future |

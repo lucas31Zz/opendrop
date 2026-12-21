@@ -320,12 +320,14 @@ def _parse_range(header: str | None, size: int) -> tuple[int, int] | str:
         return "ignore"
 
 
-# The token, the backup code and the device (pairing) token travel in the
-# query string, and the request line is printed by BaseHTTPRequestHandler:
-# without this filter, a simple log redirection would put the secrets on
-# disk. The device token is long-lived (it survives until rotation), so
-# leaking it in a log file matters even more than a session token.
-_SENSITIVE_QUERY = re.compile(r"(?i)\b(token|code|device)=[^&\s\"']+")
+# The token, the remote (rtoken), the backup code and the device (pairing)
+# token travel in the query string, and the request line is printed by
+# BaseHTTPRequestHandler: without this filter, a simple log redirection
+# would put the secrets on disk. The device token is long-lived (it
+# survives until rotation), so leaking it in a log file matters even more
+# than a session token; rtoken is matched before token because the
+# alternation is anchored by the leading word boundary.
+_SENSITIVE_QUERY = re.compile(r"(?i)\b(rtoken|token|code|device)=[^&\s\"']+")
 
 
 def _redact_secrets(message: str) -> str:
