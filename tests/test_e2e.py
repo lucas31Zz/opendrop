@@ -64,11 +64,11 @@ _BROWSERS: dict = {}
 # ignored like ignore_https_errors promises.
 _LAUNCH_ARGS = {"chromium": ["--ignore-certificate-errors"]}
 
-# The real pairing overlay is exercised once per process: every browser
-# context connects from 127.0.0.1, so one pairing registers the IP for
-# good - exactly how a phone stays known after it paired once.
-_PAIRED = {"done": False}
-
+# The real pairing overlay pairs each fresh browser context: every
+# context starts with empty storage, and a bare loopback IP is no longer
+# a credential (the long-lived device token is). Pairing through the #pair=
+# link gives each context its own session token and device identity, exactly
+# like a phone that scans the QR code once.
 # Big sources live in a dedicated folder of the conftest temporary
 # workspace (atexit-cleaned): never in the repo tree, and never in dd -
 # dd is what the assertions read as the receive folder.
@@ -122,27 +122,37 @@ def _device_token(port, token):
         return json.loads(resp.read())["device_token"]
 
 
+def _pair_context(context, port, token, page=None):
+    """Pair a fresh browser context through the REAL #pair= overlay.
+
+    The page is left unlocked with its own session token and device
+    identity in localStorage, exactly like a phone that scanned the QR
+    code once. A fresh context has empty storage, so skipping this step
+    would leave it locked: a bare registered IP is no longer accepted as
+    authentication.
+    """
+    if page is None:
+        page = context.new_page()
+    device = _device_token(port, token)
+    # No ?token= on purpose: this is the locked phone flow.
+    page.goto(f"https://{ip}:{port}/#pair={device}")
+    page.fill("#pair-token", device)
+    page.click("#btn-pair")
+    # Pair answers with a fresh session token and reloads into the
+    # app; #drop-zone only exists (visible) inside the unlocked app.
+    page.wait_for_selector("#drop-zone", timeout=15_000)
+    return page
+
+
 def _new_context(browser_name, port, token) -> "BrowserContext":
     """Fresh context with ignore_https_errors=True (untrusted local cert).
 
-    The first call of the process also pairs through the REAL overlay:
-    a locked page opened by the #pair= QR link pre-fills #pair-token,
-    #btn-pair registers this IP and hands back a session token the page
-    stores before reloading straight into the app. Later contexts skip
-    that step - they all share the loopback IP the pairing registered.
+    Every context pairs through the real overlay first (see
+    _pair_context), mirroring the phone flow instead of relying on a
+    bare loopback IP.
     """
     context = _BROWSERS[browser_name].new_context(ignore_https_errors=True)
-    page = context.new_page()
-    if not _PAIRED["done"]:
-        device = _device_token(port, token)
-        # No ?token= on purpose: this is the locked phone flow.
-        page.goto(f"https://{ip}:{port}/#pair={device}")
-        page.fill("#pair-token", device)
-        page.click("#btn-pair")
-        # Pair answers with a fresh session token and reloads into the
-        # app; #drop-zone only exists (visible) inside the unlocked app.
-        page.wait_for_selector("#drop-zone", timeout=15_000)
-        _PAIRED["done"] = True
+    _pair_context(context, port, token)
     return context
 
 
@@ -415,6 +425,7 @@ def scenario_title_beforeunload(page, server, port, token) -> None:
     # title back to base within 10 s, probe false again.
     context = page.context.browser.new_context(ignore_https_errors=True)
     p2 = context.new_page()
+    _pair_context(context, port, token, page=p2)
     hold2 = _hold_uploads(p2, lambda url: True)
     p2.goto(_url(port, "/"))
     try:
@@ -462,13 +473,13 @@ def scenario_range_headers(page, server, port, token) -> None:
     try:
         with open(path, "wb") as f:
             f.write(content)
-        resp = page.request.get(_url(port, f"/api/download/{name}"),
+        resp = page.request.get(_url(port, f"/api/download/{name}", token),
                                 headers={"Range": "bytes=10-19"})
         assert resp.status == 206, f"expected 206, got {resp.status}"
         assert resp.headers.get("content-range") == f"bytes 10-19/{size}", \
             f"bad content-range: {resp.headers.get('content-range')}"
         assert resp.body() == content[10:20], "range body differs from source"
-        plain = page.request.get(_url(port, f"/api/download/{name}"))
+        plain = page.request.get(_url(port, f"/api/download/{name}", token))
         assert plain.status == 200, f"expected 200, got {plain.status}"
         assert plain.headers.get("accept-ranges") == "bytes", \
             f"missing accept-ranges: {plain.headers.get('accept-ranges')}"
@@ -693,6 +704,7 @@ def scenario_trust_guides(page, server, port, token) -> None:
                                    user_agent=_IPHONE_UA)
     try:
         phone = context.new_page()
+        _pair_context(context, port, token, page=phone)
         phone.goto(_url(port, "/"))
         phone.wait_for_selector("#drop-zone", state="visible", timeout=15_000)
 
@@ -762,6 +774,7 @@ def scenario_trust_guides(page, server, port, token) -> None:
                                    user_agent=_ANDROID_UA)
     try:
         droid = context.new_page()
+        _pair_context(context, port, token, page=droid)
         droid.goto(_url(port, "/"))
         droid.wait_for_selector("#drop-zone", state="visible", timeout=15_000)
 

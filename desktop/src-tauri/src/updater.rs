@@ -36,6 +36,13 @@ pub fn is_release_tag(raw: &str) -> bool {
 /// the setup `.exe` and falls back to the `.msi`; Linux only updates from
 /// the `.tar.gz` (the pkexec installer path). No fitting asset is an
 /// error - never "first one wins".
+fn is_https_url(url: &str) -> bool {
+    url.len() > "https://".len()
+        && url.len() <= 4096
+        && url.starts_with("https://")
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
 pub fn pick_asset(assets_json: &str, linux: bool) -> Result<(String, String), String> {
     let list: Vec<serde_json::Value> = serde_json::from_str(assets_json)
         .map_err(|e| format!("assets json: {e}"))?;
@@ -48,6 +55,11 @@ pub fn pick_asset(assets_json: &str, linux: bool) -> Result<(String, String), St
             let name = a.get("name")?.as_str()?;
             if name.to_ascii_lowercase().ends_with(ext) {
                 let url = a.get("browser_download_url")?.as_str()?.to_string();
+                // Downloads must stay on HTTPS: never follow a plaintext
+                // URL handed over by a malformed release payload.
+                if !is_https_url(&url) {
+                    return None;
+                }
                 Some((url, ext.to_string()))
             } else {
                 None
@@ -213,6 +225,12 @@ mod tests {
         assert!(pick_asset(&assets(&[]), false).is_err());
         // malformed JSON is an error, not a panic
         assert!(pick_asset("not json", false).is_err());
+
+        // plaintext or malformed asset URLs are never selected
+        let bad = r#"[{"name":"OpenDrop.exe","browser_download_url":"http://dl/OpenDrop.exe"}]"#;
+        assert!(pick_asset(bad, false).is_err());
+        let bad2 = r#"[{"name":"OpenDrop.exe","browser_download_url":"https://dl/bad url.exe"}]"#;
+        assert!(pick_asset(bad2, false).is_err());
     }
 
     #[test]

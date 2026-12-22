@@ -74,5 +74,16 @@ def save_config(config: dict, directory: str | Path | None = None) -> None:
     config_dir = Path(directory) if directory is not None else get_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_dir / CONFIG_FILE
-    with open(config_path, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2)
+    # Atomic replace: an interrupted write must not corrupt the settings
+    # file (which would silently reset the receive/share folders).
+    tmp = config_path.with_name(config_path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=2)
+        os.replace(tmp, config_path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise

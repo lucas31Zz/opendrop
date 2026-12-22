@@ -540,19 +540,19 @@ code.
 Homegrown test suites (no external framework), run from the repo root:
 
 ```powershell
-python -m tests.test_security     # 35/35 - tokens, paths, origin, writes, logs
+python -m tests.test_security     # 50/50 - tokens, paths, origin, writes, logs, desktop hardening
 python -m tests.test_routes       # 50/50 - route truth table
 python -m tests.test_paths        # 41/41 - no absolute paths in responses
 python -m tests.test_quota        # 40/40 - quota, simultaneous reservations, 507
-python -m tests.test_sessions     # 34/34 - sessions, expiration, code rotation
+python -m tests.test_sessions     # 39/39 - sessions, expiration, code rotation, atomic state
 python -m tests.test_tls          # 29/29 - local CA + signed leaf, /ca.crt, renewal, forced HTTPS
 python -m tests.test_server       # 42/42 - general routes, theme fallback, port in use, TIME_WAIT probe, upload idle window, chunked-upload staging
-python -m tests.test_beta         # 63/63 - full run-through
-python -m tests.test_beta --large # 75/75 - file batches, traversal attempts
-python -m tests.test_devices      # 72/72 - device pairing, registered IPs, reset
+python -m tests.test_beta         # 62/62 - full run-through
+python -m tests.test_beta --large # 74/74 - file batches, traversal attempts
+python -m tests.test_devices      # 84/84 - device pairing token, reset, atomic registry
 python -m tests.test_zip_web      # 47/47 - ZIP64, password zips, browser zip engine
 python -m tests.test_e2e          # 22/22 - multi-browser upload flows
-python -m tests.test_remote       # 229/229 - remote code/sessions, destinations, screenshots, uploads, live stream, log redaction
+python -m tests.test_remote       # 243/243 - remote code/sessions, destinations, screenshots, uploads, live stream, log redaction
 ```
 
 Before building, close the desktop app: a running `OpenDrop.exe` blocks

@@ -15,9 +15,10 @@ import threading
 from opendrop.network.interfaces import find_available_port
 from opendrop.server import multipart as multipart_mod
 from opendrop.server import server as server_module
-from opendrop.server.rate_limit import limiter_upload
-from opendrop.server.server import create_server
+from opendrop.server.rate_limit import RateLimiter, limiter_upload
+from opendrop.server.server import ThreadedHTTPServer, create_server
 from opendrop.security.devices import DeviceRegistry
+from opendrop.security.validation import is_safe_path, sanitize_filename
 from tests.conftest import (SSL_CONTEXT, _WORKSPACE, _start_server,
                             _url, _upload, TestResult, cert_dir, dd, ip, sd,
                             urlopen)
@@ -107,8 +108,98 @@ def test_security():
         r.check("X-Content-Type-Options", resp.headers.get("X-Content-Type-Options") == "nosniff")
         r.check("X-Frame-Options", resp.headers.get("X-Frame-Options") == "DENY")
         r.check("Cache-Control", "no-store" in resp.headers.get("Cache-Control", ""))
+        csp = resp.headers.get("Content-Security-Policy", "")
+        r.check("Content-Security-Policy locks script-src to self",
+                "script-src 'self'" in csp and "default-src 'self'" in csp
+                and "frame-ancestors 'none'" in csp, csp)
     except Exception as e:
         r.check("Security headers", False, str(e))
+
+    # --- Malformed Content-Length: 400, never a 500 ----------------------
+    try:
+        conn = http.client.HTTPSConnection(ip, port, context=SSL_CONTEXT, timeout=20)
+        conn.putrequest("POST", f"/api/upload?token={token}")
+        conn.putheader("Content-Type", "multipart/form-data; boundary=X")
+        conn.putheader("Content-Length", "12abc")
+        conn.endheaders()
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        r.check("Malformed Content-Length rejected (400)", resp.status == 400,
+                resp.status)
+    except Exception as e:
+        r.check("Malformed Content-Length rejected (400)", False, str(e))
+
+    # --- Path validation unit tests (audit 1.2) --------------------------
+    try:
+        base = os.path.join(_WORKSPACE, "sharebase")
+        sibling = os.path.join(_WORKSPACE, "sharebase-evil")
+        os.makedirs(base, exist_ok=True)
+        os.makedirs(sibling, exist_ok=True)
+        r.check("is_safe_path accepts a plain child",
+                is_safe_path(base, "ok.txt") is True)
+        r.check("is_safe_path refuses ../ traversal",
+                is_safe_path(base, "../escape.txt") is False)
+        r.check("is_safe_path refuses an absolute path outside",
+                is_safe_path(base, os.path.join(sibling, "x.txt")) is False)
+        r.check("is_safe_path refuses a sibling prefix folder",
+                is_safe_path(base, "../sharebase-evil/x.txt") is False)
+        if os.name == "nt":
+            upper = base.upper()
+            r.check("is_safe_path: Windows case-insensitive base",
+                    is_safe_path(upper, "ok.txt") is True
+                    and is_safe_path(base, os.path.join(sibling, "x.txt")) is False)
+        r.check("sanitize_filename strips traversal",
+                sanitize_filename("../../etc/passwd") == "passwd",
+                sanitize_filename("../../etc/passwd"))
+        r.check("sanitize_filename neutralizes CON.txt",
+                sanitize_filename("CON.txt") == "_CON.txt",
+                sanitize_filename("CON.txt"))
+        r.check("sanitize_filename neutralizes 'CON .txt' (trailing space)",
+                sanitize_filename("CON .txt").upper() != "CON .TXT"
+                and sanitize_filename("CON .txt").startswith("_"),
+                sanitize_filename("CON .txt"))
+        r.check("sanitize_filename maps empty/dot names to unnamed_file",
+                sanitize_filename("..") == "unnamed_file",
+                sanitize_filename(".."))
+    except Exception as e:
+        r.check("Path validation unit tests", False, repr(e))
+
+    # --- Bounded rate-limiter map and connection cap (audit 1.2) ---------
+    try:
+        lim = RateLimiter(max_requests=5, window=60)
+        lim.MAX_IPS = 2
+        r.check("limiter accepts first two IPs", lim.allow("10.0.0.1") and lim.allow("10.0.0.2"))
+        r.check("limiter refuses a new IP when full",
+                lim.allow("10.0.0.3") is False and len(lim._requests) == 2,
+                len(lim._requests))
+        lim._requests["10.0.0.1"].clear()
+        lim._requests["10.0.0.2"].clear()
+        r.check("limiter prunes stale entries and accepts again",
+                lim.allow("10.0.0.3") is True and len(lim._requests) == 1,
+                len(lim._requests))
+    except Exception as e:
+        r.check("Bounded rate-limiter map", False, repr(e))
+
+    try:
+        class _DummyReq:
+            def __init__(self):
+                self.closed = False
+            def shutdown(self, how):
+                pass
+            def close(self):
+                self.closed = True
+
+        bare = object.__new__(ThreadedHTTPServer)
+        bare._connection_slots = threading.BoundedSemaphore(1)
+        bare._connection_slots.acquire()
+        dummy = _DummyReq()
+        bare.process_request(dummy, ("127.0.0.1", 12345))
+        r.check("over-cap connection is closed immediately",
+                dummy.closed is True)
+        bare._connection_slots.release()
+    except Exception as e:
+        r.check("Connection cap unit test", False, repr(e))
 
     # Static assets served without token (bootstrap of the web UI)
     for asset in ("/", "/style.css", "/app.js"):

@@ -74,9 +74,13 @@ def _get(port, path):
 
 
 def _security_headers_ok(headers):
+    csp = headers.get("Content-Security-Policy", "")
     return (headers.get("X-Content-Type-Options") == "nosniff"
             and headers.get("X-Frame-Options") == "DENY"
-            and "no-store" in headers.get("Cache-Control", ""))
+            and "no-store" in headers.get("Cache-Control", "")
+            and "default-src 'self'" in csp
+            and "script-src 'self'" in csp
+            and "frame-ancestors 'none'" in csp)
 
 
 def _token_tests():

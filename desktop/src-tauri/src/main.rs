@@ -15,6 +15,20 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State};
 
+#[cfg(windows)]
+#[allow(non_snake_case)]
+#[link(name = "shell32")]
+extern "system" {
+    fn ShellExecuteW(
+        hwnd: *mut std::ffi::c_void,
+        lpOperation: *const u16,
+        lpFile: *const u16,
+        lpParameters: *const u16,
+        lpDirectory: *const u16,
+        nShowCmd: i32,
+    ) -> *mut std::ffi::c_void;
+}
+
 #[derive(Clone, serde::Serialize)]
 struct EngineInfo {
     ip: String,
@@ -42,6 +56,17 @@ struct PortHolder {
 /// `Arc` fields + `Clone`: every command clones the state so it can be
 /// moved into `spawn_blocking` (see `blocking`) - the blocking body then
 /// owns a handle to the SAME shared mutexes the rest of the app reads.
+/// What `check_updates` last offered and why it can be trusted: the
+/// release tag, GitHub's sha256 digest and the exact asset URL they
+/// belong to. A download request must match ALL of them - a webview can
+/// no longer substitute another URL for a checked tag.
+#[derive(Clone)]
+struct UpdateMeta {
+    tag: String,
+    digest: String,
+    asset_url: String,
+}
+
 #[derive(Clone)]
 struct AppState {
     engine: Arc<Mutex<Option<Child>>>,
@@ -53,10 +78,10 @@ struct AppState {
     port_busy: Arc<Mutex<Option<PortHolder>>>,
     /// Live update download: mirrored to the UI by `update-progress`.
     update: Arc<Mutex<UpdatePhase>>,
-    /// (tag, digest) of the release check_updates last offered; BOTH
-    /// `done` gates verify the finished file against this digest before
-    /// it is allowed to become an installer.
-    update_meta: Arc<Mutex<Option<(String, String)>>>,
+    /// (tag, digest, asset_url) of the release check_updates last
+    /// offered; BOTH `done` gates verify the finished file against this
+    /// digest before it is allowed to become an installer.
+    update_meta: Arc<Mutex<Option<UpdateMeta>>>,
 }
 
 // Built ONCE and deliberately leaked (OnceLock): a few MB, so no request
@@ -65,15 +90,30 @@ struct AppState {
 // command now avoids by running on the blocking pool (see `blocking`).
 static HTTP: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
 
+fn local_ca_cert() -> Option<reqwest::Certificate> {
+    let path = config_dir().join("certs").join("ca.crt");
+    let pem = std::fs::read(path).ok()?;
+    reqwest::Certificate::from_pem(&pem).ok()
+}
+
 fn http() -> &'static reqwest::blocking::Client {
-    // The engine serves HTTPS with a certificate from its own local
-    // CA; the desktop trusts it as-is (no CA install on this side).
+    // The engine serves HTTPS with a certificate from its own local CA,
+    // and every request carries the main token: trusting an arbitrary
+    // certificate (the old danger_accept_invalid_certs) let any LAN
+    // attacker on the path intercept the token. We now pin the local CA
+    // itself, disable public roots for this client, and talk to
+    // 127.0.0.1 so traffic never leaves the loopback interface.
     HTTP.get_or_init(|| {
-        reqwest::blocking::Client::builder()
-            .danger_accept_invalid_certs(true)
-            .timeout(Duration::from_secs(15))
-            .build()
-            .expect("http client")
+        let mut builder = reqwest::blocking::Client::builder()
+            .https_only(true)
+            .no_proxy()
+            .timeout(Duration::from_secs(15));
+        if let Some(ca) = local_ca_cert() {
+            builder = builder
+                .add_root_certificate(ca)
+                .tls_built_in_root_certs(false);
+        }
+        builder.build().expect("http client")
     })
 }
 
@@ -85,6 +125,7 @@ static HTTP_DL: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::Once
 fn http_dl() -> &'static reqwest::blocking::Client {
     HTTP_DL.get_or_init(|| {
         reqwest::blocking::Client::builder()
+            .https_only(true)
             .connect_timeout(Duration::from_secs(15))
             .build()
             .expect("download client")
@@ -102,6 +143,7 @@ static HTTP_GITHUB: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::
 fn http_github() -> &'static reqwest::blocking::Client {
     HTTP_GITHUB.get_or_init(|| {
         reqwest::blocking::Client::builder()
+            .https_only(true)
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(15))
             .build()
@@ -403,6 +445,13 @@ fn base(state: &AppState) -> Result<EngineInfo, String> {
         .ok_or_else(|| "engine not started".into())
 }
 
+/// Loopback base for engine HTTP calls: the server binds 0.0.0.0 and its
+/// certificate carries 127.0.0.1 in the SAN, so the desktop never needs
+/// to send its main token across the LAN interface.
+fn engine_base(info: &EngineInfo) -> String {
+    format!("https://127.0.0.1:{}", info.port)
+}
+
 #[tauri::command]
 async fn engine_info(state: State<'_, AppState>) -> Result<EngineInfo, String> {
     let st = state.inner().clone();
@@ -434,7 +483,7 @@ fn get_state_impl(state: &AppState) -> Result<serde_json::Value, String> {
         }
     };
     let c = http();
-    let root = format!("https://{}:{}", info.ip, info.port);
+    let root = engine_base(&info);
     let t = &info.token;
 
     let get = |path: &str| -> serde_json::Value {
@@ -477,8 +526,8 @@ fn upload_file_impl(
 ) -> Result<serde_json::Value, String> {
     let info = base(state)?;
     let url = format!(
-        "https://{}:{}/api/upload?token={}",
-        info.ip, info.port, info.token
+        "{}/api/upload?token={}",
+        engine_base(&info), info.token
     );
     let part = reqwest::blocking::multipart::Part::bytes(bytes).file_name(name);
     let form = reqwest::blocking::multipart::Form::new().part("file", part);
@@ -500,7 +549,7 @@ async fn get_qr(state: State<'_, AppState>) -> Result<Vec<u8>, String> {
 
 fn get_qr_impl(state: &AppState) -> Result<Vec<u8>, String> {
     let info = base(state)?;
-    let url = format!("https://{}:{}/qr?token={}", info.ip, info.port, info.token);
+    let url = format!("{}/qr?token={}", engine_base(&info), info.token);
     let resp = http()
         .get(&url)
         .send()
@@ -591,6 +640,87 @@ fn kill_holder_impl(state: &AppState) -> Result<bool, String> {
     Ok(freed)
 }
 
+/// Strict https URL validation for ShellExecute/browser opens: no
+/// whitespace, control characters or quotes, bounded length.
+fn validate_open_url(url: &str) -> Result<(), String> {
+    if !url.starts_with("https://")
+        || url.len() <= "https://".len()
+        || url.len() > 2048
+        || url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"')
+    {
+        return Err("only https urls".into());
+    }
+    Ok(())
+}
+
+/// Open a URL or a path with the OS shell handler, WITHOUT going through
+/// `cmd /C start` (whose own parser treated `&`, `|`, `^` or quotes in an
+/// attacker-controlled URL/path as commands). Windows uses ShellExecuteW
+/// directly; other platforms spawn xdg-open as an argument vector.
+#[cfg(windows)]
+#[allow(non_snake_case)]
+fn shell_open(target: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |s: &str| -> Vec<u16> {
+        std::ffi::OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    };
+    let verb = wide("open");
+    let file = wide(target);
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1, // SW_SHOWNORMAL
+        )
+    } as isize;
+    // ShellExecute returns a value > 32 on success.
+    if result <= 32 {
+        return Err(format!("open failed ({result})"));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn shell_open(target: &str) -> Result<(), String> {
+    Command::new("xdg-open")
+        .arg(target)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("open: {e}"))
+}
+
+/// True when `target` (resolved, symlinks included) is `base` or lives
+/// under it. Component comparison avoids sibling-prefix confusion.
+fn path_within(base: &Path, target: &Path) -> bool {
+    let (Ok(base), Ok(target)) = (
+        std::fs::canonicalize(base),
+        std::fs::canonicalize(target),
+    ) else {
+        return false;
+    };
+    let norm = |p: &Path| -> Vec<String> {
+        p.components()
+            .map(|c| {
+                let s = c.as_os_str().to_string_lossy().to_string();
+                if cfg!(windows) {
+                    s.to_lowercase()
+                } else {
+                    s
+                }
+            })
+            .collect()
+    };
+    let b = norm(&base);
+    let t = norm(&target);
+    !b.is_empty() && t.len() >= b.len() && t[..b.len()] == b[..]
+}
+
 /// Open an https URL in the browser (Discord button, settings links).
 /// https only: the command would be a backdoor into the shell.
 #[tauri::command]
@@ -599,33 +729,46 @@ async fn open_url(url: String) -> Result<(), String> {
 }
 
 fn open_url_impl(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") {
-        return Err("only https urls".into());
-    }
-    service_command("cmd")
-        .args(["/C", "start", "", &url])
-        .spawn()
-        .map_err(|e| format!("open url: {e}"))?;
-    Ok(())
+    validate_open_url(&url)?;
+    shell_open(&url)
 }
 
 /// Open a path (folder or file) with the system handler, like the
-/// desktop's Process.Start UseShellExecute.
+/// desktop's Process.Start UseShellExecute. Restricted to the configured
+/// OpenDrop folders so a compromised webview cannot launch arbitrary
+/// files on the machine.
 #[tauri::command]
-async fn open_path(path: String) -> Result<(), String> {
-    blocking(move || open_path_impl(path)).await
+async fn open_path(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let st = state.inner().clone();
+    blocking(move || open_path_impl(&st, path)).await
 }
 
-fn open_path_impl(path: String) -> Result<(), String> {
+fn open_path_impl(state: &AppState, path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err(format!("missing: {path}"));
     }
-    service_command("cmd")
-        .args(["/C", "start", "", &path])
-        .spawn()
-        .map_err(|e| format!("open path: {e}"))?;
-    Ok(())
+    let mut bases: Vec<PathBuf> = Vec::new();
+    if let Some(info) = state.info.lock().unwrap().clone() {
+        for dir in [info.download_dir, info.share_dir] {
+            if !dir.is_empty() {
+                bases.push(PathBuf::from(dir));
+            }
+        }
+    }
+    if let Ok(cfg) = read_config() {
+        for key in ["download_directory", "share_directory"] {
+            if let Some(dir) = cfg.get(key).and_then(|v| v.as_str()) {
+                if !dir.is_empty() {
+                    bases.push(PathBuf::from(dir));
+                }
+            }
+        }
+    }
+    if !bases.iter().any(|base| path_within(base, &p)) {
+        return Err("path is outside the OpenDrop folders".into());
+    }
+    shell_open(&path)
 }
 
 #[tauri::command]
@@ -687,12 +830,50 @@ fn load_moves() -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
+/// Atomic write next to the destination: a partially written config or
+/// moves file is never left behind.
+fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
+    let mut tmp_name = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
+    std::fs::write(&tmp, contents).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
 fn save_moves(map: &HashMap<String, String>) {
     let _ = std::fs::create_dir_all(config_dir());
-    let _ = std::fs::write(
-        moves_path(),
-        serde_json::to_string_pretty(map).unwrap_or_default(),
-    );
+    if let Ok(text) = serde_json::to_string_pretty(map) {
+        let _ = write_atomic(&moves_path(), &text);
+    }
+}
+
+/// One plain file name inside the share folder: no separators, no drive
+/// prefix, no `..`, no control character. Every IPC file operation
+/// (rename/delete/put back) must validate BOTH ends through this.
+fn safe_child_name(name: &str) -> bool {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('\0')
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains(':')
+        || name.chars().any(|c| c.is_control())
+    {
+        return false;
+    }
+    let mut comps = Path::new(name).components();
+    matches!(
+        (comps.next(), comps.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    )
 }
 
 /// "report.pdf" then "report (2).pdf": never overwrites (UniquePath).
@@ -802,7 +983,11 @@ fn rename_file_impl(state: &AppState, old: String, new: String) -> Result<String
     let dir = current_share_dir(state)?;
     let new = new.trim().to_string();
     const INVALID: [char; 9] = ['<', '>', '"', ':', '/', '\\', '|', '?', '*'];
-    if new.is_empty() || new != new.trim() || new.chars().any(|c| INVALID.contains(&c)) {
+    if !safe_child_name(&old)
+        || !safe_child_name(&new)
+        || new.is_empty()
+        || new.chars().any(|c| INVALID.contains(&c))
+    {
         return Ok("invalid".into());
     }
     let src = PathBuf::from(&dir).join(&old);
@@ -838,6 +1023,10 @@ fn delete_files_impl(state: &AppState, names: Vec<String>) -> Result<u32, String
     let mut moves = load_moves();
     let mut failed = 0u32;
     for name in names {
+        if !safe_child_name(&name) {
+            failed += 1;
+            continue;
+        }
         let full = PathBuf::from(&dir).join(&name);
         match std::fs::remove_file(&full) {
             Ok(_) => {
@@ -857,6 +1046,9 @@ async fn put_back(state: State<'_, AppState>, name: String) -> Result<String, St
 }
 
 fn put_back_impl(state: &AppState, name: String) -> Result<String, String> {
+    if !safe_child_name(&name) {
+        return Err("invalid file name".into());
+    }
     let dir = current_share_dir(state)?;
     let src = PathBuf::from(&dir).join(&name);
     let mut moves = load_moves();
@@ -1098,8 +1290,8 @@ fn remote_state_impl(state: &AppState) -> Result<serde_json::Value, String> {
     let info = state.info.lock().unwrap().clone();
     if let Some(info) = info {
         let url = format!(
-            "https://{}:{}/api/remote/state?token={}",
-            info.ip, info.port, info.token
+            "{}/api/remote/state?token={}",
+            engine_base(&info), info.token
         );
         if let Ok(r) = http().get(&url).send() {
             if r.status().is_success() {
@@ -1131,8 +1323,8 @@ fn remote_rotate_impl(state: &AppState) -> Result<serde_json::Value, String> {
     let info = state.info.lock().unwrap().clone();
     if let Some(info) = info {
         let url = format!(
-            "https://{}:{}/api/remote/rotate?token={}",
-            info.ip, info.port, info.token
+            "{}/api/remote/rotate?token={}",
+            engine_base(&info), info.token
         );
         let r = http()
             .post(&url)
@@ -1178,6 +1370,48 @@ async fn save_config(
     blocking(move || save_config_impl(&st, config)).await
 }
 
+/// Keys the settings window is allowed to persist. The webview can only
+/// merge these (validated) keys into config.json; anything else is
+/// refused instead of letting a compromised page inject arbitrary
+/// engine settings.
+const CONFIG_KEYS: &[&str] = &[
+    "language",
+    "theme",
+    "download_directory",
+    "share_directory",
+    "preferred_port",
+    "session_expires_in",
+    "trust_proxy",
+    "global_quota_bytes",
+    "generate_new_token",
+    "remote_destinations",
+];
+
+fn valid_config_value(key: &str, value: &serde_json::Value) -> bool {
+    match key {
+        "language" | "theme" => value
+            .as_str()
+            .map(|s| !s.is_empty() && s.len() <= 32)
+            .unwrap_or(false),
+        "download_directory" | "share_directory" => value.as_str().is_some(),
+        "preferred_port" => value
+            .as_u64()
+            .map(|p| (1..=65535).contains(&p))
+            .unwrap_or(false),
+        "session_expires_in" => value
+            .as_i64()
+            .map(|n| n > 0 && n <= 365 * 24 * 3600)
+            .unwrap_or(false),
+        "trust_proxy" | "generate_new_token" => value.is_boolean(),
+        "global_quota_bytes" => value.as_i64().map(|n| n >= 0).unwrap_or(false),
+        "remote_destinations" => value
+            .as_array()
+            .map(|items| items.len() <= 1000 && items.iter().all(|v| v.is_string()))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
 fn save_config_impl(state: &AppState, config: serde_json::Value) -> Result<(), String> {
     // A language change + a running engine = restart, exactly like the
     // desktop (SettingsChanged -> RestartServerAsync): the engine reads
@@ -1186,6 +1420,17 @@ fn save_config_impl(state: &AppState, config: serde_json::Value) -> Result<(), S
     // silently REVERTS the UI to the old language ("1 second of French,
     // then back to English"). The theme-only save path never sends a
     // language key, so a theme flip never restarts the server.
+    let src = config
+        .as_object()
+        .ok_or_else(|| "invalid config: expected an object".to_string())?;
+    for (k, v) in src {
+        if !CONFIG_KEYS.contains(&k.as_str()) {
+            return Err(format!("unknown config key: {k}"));
+        }
+        if !valid_config_value(k, v) {
+            return Err(format!("invalid config value for {k}"));
+        }
+    }
     let new_lang = config
         .get("language")
         .and_then(|v| v.as_str())
@@ -1199,18 +1444,17 @@ fn save_config_impl(state: &AppState, config: serde_json::Value) -> Result<(), S
     }
 
     let mut existing = read_config().unwrap_or(serde_json::json!({}));
-    if let (Some(dst), Some(src)) = (existing.as_object_mut(), config.as_object()) {
+    if let Some(dst) = existing.as_object_mut() {
         for (k, v) in src {
             dst.insert(k.clone(), v.clone());
         }
     }
     let dir = config_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::fs::write(
-        dir.join("config.json"),
-        serde_json::to_string_pretty(&existing).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    write_atomic(
+        &dir.join("config.json"),
+        &serde_json::to_string_pretty(&existing).map_err(|e| e.to_string())?,
+    )?;
 
     if restart {
         // Same control serialization as server_control. info is cleared
@@ -1239,7 +1483,7 @@ async fn get_devices(state: State<'_, AppState>) -> Result<serde_json::Value, St
 
 fn get_devices_impl(state: &AppState) -> Result<serde_json::Value, String> {
     let info = base(state)?;
-    let url = format!("https://{}:{}/api/devices?token={}", info.ip, info.port, info.token);
+    let url = format!("{}/api/devices?token={}", engine_base(&info), info.token);
     let r = http().get(&url).send().map_err(|e| format!("devices: {e}"))?;
     let st = r.status();
     if !st.is_success() {
@@ -1267,15 +1511,28 @@ fn device_action_impl(
     ip: String,
 ) -> Result<serde_json::Value, String> {
     let info = base(state)?;
-    let url = match action.as_str() {
-        "reset" => format!("https://{}:{}/api/device/reset?token={}", info.ip, info.port, info.token),
-        "dissociate" => format!(
-            "https://{}:{}/api/device/dissociate?token={}&ip={}",
-            info.ip, info.port, info.token, ip
-        ),
+    let base = engine_base(&info);
+    let r = match action.as_str() {
+        "reset" => http()
+            .post(format!("{base}/api/device/reset"))
+            .query(&[("token", info.token.as_str())])
+            .send(),
+        "dissociate" => {
+            // Only a real IP address: building the query through reqwest
+            // (instead of string concatenation) also percent-encodes
+            // IPv6 colons and refuses any query injection.
+            let target: std::net::IpAddr = ip
+                .parse()
+                .map_err(|_| "invalid device ip".to_string())?;
+            let ip_text = target.to_string();
+            http()
+                .post(format!("{base}/api/device/dissociate"))
+                .query(&[("token", info.token.as_str()), ("ip", ip_text.as_str())])
+                .send()
+        }
         other => return Err(format!("unknown device action: {other}")),
-    };
-    let r = http().post(&url).send().map_err(|e| format!("device action: {e}"))?;
+    }
+    .map_err(|e| format!("device action: {e}"))?;
     let st = r.status();
     if !st.is_success() {
         return Err(format!("device action: HTTP {st}"));
@@ -1356,8 +1613,12 @@ fn check_updates_impl(st: AppState) -> Result<UpdateCheck, String> {
     }
     // Remembered for both `done` gates (start_update shortcut and the
     // download worker): the file is only ever handed over after hashing
-    // to exactly this value.
-    *st.update_meta.lock().unwrap() = Some((tag.clone(), digest.clone()));
+    // to exactly this value, and the download URL must match this asset.
+    *st.update_meta.lock().unwrap() = Some(UpdateMeta {
+        tag: tag.clone(),
+        digest: digest.clone(),
+        asset_url: asset_url.clone(),
+    });
     let (installer, part) = installer_paths(&tag, ext.trim_start_matches('.'));
     // Sweep every OTHER release's leftovers the moment a check lands: a
     // `.part` nobody will resume (the 0.16.x files sat in temp for ever)
@@ -1471,27 +1732,24 @@ fn start_update_impl(
     if url.trim().is_empty() {
         return Err("no installer asset in this release".into());
     }
-    let (final_path, part_path) = installer_paths(&tag, &asset_ext(&url));
-    // The digest check_updates recorded for THIS release. Both `done`
-    // gates below hash the file against it before it may run. The tag
-    // the page asks for must be the release that digest belongs to -
-    // otherwise a path built from an arbitrary tag would be gated by
-    // another release's digest.
-    let recorded = st
-        .update_meta
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|(t, d)| (t.clone(), d.clone()));
-    let digest = match recorded {
-        Some((checked, d)) if checked == tag => d,
-        Some((checked, _)) => {
+    let recorded = st.update_meta.lock().unwrap().clone();
+    let meta = match recorded {
+        Some(m) if m.tag == tag => m,
+        Some(m) => {
             return Err(format!(
-                "update tag {tag} does not match the checked release {checked}"
+                "update tag {tag} does not match the checked release {}",
+                m.tag
             ))
         }
         None => return Err("no release has been checked yet".into()),
     };
+    // The URL is part of the checked release too: the page may not swap
+    // in an arbitrary URL for a tag that has a valid digest recorded.
+    if url != meta.asset_url {
+        return Err("update url does not match the checked release".into());
+    }
+    let digest = meta.digest;
+    let (final_path, part_path) = installer_paths(&tag, &asset_ext(&url));
     if final_path.is_file() {
         // Already downloaded (previous session or earlier attempt): it
         // still has to match the release digest - a file left behind by
@@ -1688,7 +1946,7 @@ fn launch_installer_impl(st: AppState, app: tauri::AppHandle, path: String) -> R
         .lock()
         .unwrap()
         .as_ref()
-        .map(|(_, d)| d.clone())
+        .map(|m| m.digest.clone())
         .unwrap_or_default();
     if let Err(e) = updater::verify_sha256(Path::new(&path), &digest) {
         // Only a completed hash that disagreed may remove the file: when
@@ -2146,5 +2404,111 @@ fn main() {
             kill_engine();
             panic!("error while running tauri application: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::*;
+
+    fn fresh(label: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "opendrop-sec-{}-{}-{}",
+            std::process::id(),
+            label,
+            nanos
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn safe_child_name_blocks_traversal_and_separators() {
+        assert!(safe_child_name("report.pdf"));
+        assert!(safe_child_name("photo (2).png"));
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../secret.txt",
+            "..\\secret.txt",
+            "sub/file.txt",
+            "C:\\Windows\\win.ini",
+            "C:file.txt",
+            "a\0b",
+            "line\nbreak",
+        ] {
+            assert!(!safe_child_name(bad), "must reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn open_url_accepts_only_clean_https() {
+        assert!(validate_open_url("https://discord.gg/opendrop").is_ok());
+        assert!(validate_open_url("https://192.168.1.2:8080/?token=abc").is_ok());
+        for bad in [
+            "http://example.com",
+            "javascript:alert(1)",
+            "file:///C:/Windows/win.ini",
+            "https://example.com/a b",
+            "https://example.com/\"x",
+            "https://",
+            "",
+        ] {
+            assert!(validate_open_url(bad).is_err(), "must reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn config_allowlist_rejects_unknown_and_bad_types() {
+        assert!(CONFIG_KEYS.contains(&"download_directory"));
+        assert!(!CONFIG_KEYS.contains(&"server_path"));
+        let ok = serde_json::json!("en");
+        assert!(valid_config_value("language", &ok));
+        assert!(valid_config_value("trust_proxy", &serde_json::json!(false)));
+        assert!(valid_config_value(
+            "remote_destinations",
+            &serde_json::json!(["/tmp/a", "/tmp/b"])
+        ));
+        assert!(!valid_config_value("preferred_port", &serde_json::json!(0)));
+        assert!(!valid_config_value("preferred_port", &serde_json::json!(70000)));
+        assert!(!valid_config_value("trust_proxy", &serde_json::json!("yes")));
+        assert!(!valid_config_value(
+            "remote_destinations",
+            &serde_json::json!([1, 2])
+        ));
+        assert!(!valid_config_value("global_quota_bytes", &serde_json::json!(-1)));
+        assert!(!valid_config_value("download_directory", &serde_json::json!(5)));
+    }
+
+    #[test]
+    fn path_within_requires_real_descendant() {
+        let root = fresh("within");
+        let inside = root.join("a.txt");
+        let nested = root.join("sub");
+        let sibling = root.with_file_name(format!(
+            "{}-evil",
+            root.file_name().unwrap().to_string_lossy()
+        ));
+        let _ = std::fs::remove_dir_all(&sibling);
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(&inside, b"x").unwrap();
+        std::fs::create_dir_all(&sibling).unwrap();
+        let outside_file = sibling.join("x.txt");
+        std::fs::write(&outside_file, b"x").unwrap();
+
+        assert!(path_within(&root, &inside));
+        assert!(path_within(&root, &nested));
+        assert!(path_within(&root, &root));
+        assert!(!path_within(&root, &outside_file));
+        assert!(!path_within(&root, &root.join("missing.txt")));
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&sibling);
     }
 }

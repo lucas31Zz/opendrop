@@ -147,6 +147,36 @@ class ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
     # /api/info, /api/quota) while the desktop polls every 2 s: the default
     # backlog of 5 drops SYNs and the browser retries on a blank page.
     request_queue_size = 128
+    # One thread per connection is cheap but not free: a LAN peer opening
+    # thousands of sockets (each parked in the TLS handshake for up to
+    # TLS_HANDSHAKE_TIMEOUT) used to spawn an unbounded number of threads.
+    # The semaphore bounds the worker count; over-budget connections are
+    # closed immediately instead of being accepted.
+    MAX_CONCURRENT_CONNECTIONS = 96
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._connection_slots = threading.BoundedSemaphore(
+            self.MAX_CONCURRENT_CONNECTIONS)
+
+    def process_request(self, request, client_address):
+        if not self._connection_slots.acquire(blocking=False):
+            try:
+                self.shutdown_request(request)
+            except OSError:
+                pass
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._connection_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._connection_slots.release()
 
     def server_bind(self):
         # HTTPServer.server_bind resolves the FQDN (reverse DNS): on some
@@ -241,6 +271,24 @@ def _int_param(query: dict, key: str, default: int) -> int:
     if value < 0:
         raise MultipartParseError("Invalid upload parameter")
     return value
+
+
+def _content_length(headers) -> int:
+    """Strict Content-Length parse: malformed is a 400, never a 500.
+
+    `int()` on an attacker-controlled header used to raise ValueError,
+    which the generic handler turned into an internal error. Only ASCII
+    digits are accepted (no sign, spaces or duplicated values).
+    """
+    raw = headers.get("Content-Length")
+    if raw is None:
+        return 0
+    raw = raw.strip()
+    if not raw:
+        return 0
+    if not raw.isascii() or not raw.isdecimal():
+        raise MultipartParseError("Invalid Content-Length")
+    return int(raw)
 
 
 def _content_disposition(filename: str) -> str:
@@ -463,35 +511,49 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         if origin != allowed and origin != allowed_local:
             raise OriginForbiddenError()
 
-    def _check_token(self, query: dict, ip: str) -> None:
-        # 1) A device already paired from this IP is always accepted,
-        #    even with a stale/invalid device param: that is what lets a
-        #    paired page keep working (and resync its device token via
-        #    /api/quota) after the desktop rotates the token.
-        if self._devices and self._devices.is_registered(ip):
-            return
-        # 2) The pairing token in the query heals this IP (a new IP for a
-        #    known device, or a lost registry record). An invalid one
-        #    falls through to the session-token check below - it never
-        #    authenticates on its own. The exception: a dissociated
-        #    identity is tombstoned, and the tombstone outranks the heal,
-        #    so a desktop Disconnect STICKS instead of being undone by
-        #    the next request of the browser that still stores the token
-        #    (the pairing token only rotates via reset). An explicit
-        #    re-pair clears the tombstone (see _route_device_pair).
+    def _check_device_token(self, query: dict, ip: str) -> bool:
+        """True when the request proves the current pairing token.
+
+        A registered IP alone is NOT authentication: DHCP leases move
+        between devices (and an attacker can reuse a stale lease), so the
+        bare source address must never stand in for a secret. The
+        long-lived device token - stored by a paired browser and sent as
+        ``device=`` on every request - is the credential; a valid one
+        heals this IP. Tombstoned (dissociated) identities stay refused
+        until an explicit re-pair or a token reset.
+        """
         device = query.get("device", [None])[0]
+        if not device or not self._devices:
+            return False
+        if not validate_token(device, self._devices.token):
+            return False
         did = query.get("did", [""])[0]
-        if (device and self._devices
-                and validate_token(device, self._devices.token)
-                and not self._devices.is_revoked(ip, did)):
-            # ua/did passed explicitly: register() with the defaults
-            # would wipe them on an existing record.
-            self._devices.register(ip,
-                                   ua=self.headers.get("User-Agent", ""),
-                                   did=did)
+        if self._devices.is_revoked(ip, did):
+            return False
+        was_registered = self._devices.is_registered(ip)
+        # ua/did passed explicitly: register() with the defaults would
+        # wipe them on an existing record.
+        self._devices.register(ip,
+                               ua=self.headers.get("User-Agent", ""),
+                               did=did)
+        if not was_registered:
             print(f"[OpenDrop] Device healed: {ip}", flush=True)
-            return
-        # 3) Session / main token (unchanged).
+        return True
+
+    def _check_token(self, query: dict, ip: str) -> str:
+        """Authenticate a regular route; returns the credential kind.
+
+        "device": the long-lived pairing token was proven.
+        "main":   the desktop/QR main token (a session that is still valid).
+        "session": a short-lived session token (pairing or code unlock).
+        """
+        # 1) Paired-device credential first: a paired page keeps working
+        #    (and heals a moved IP) after its short-lived session token
+        #    expires or the desktop rotates it.
+        if self._check_device_token(query, ip):
+            return "device"
+        # 2) Session / main token. A registered IP without a credential
+        #    is deliberately refused now (see _check_device_token).
         t = query.get("token", [None])[0]
         if not t:
             raise TokenInvalidError("Missing session token")
@@ -501,9 +563,10 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                 if reason == "expired":
                     raise TokenExpiredError()
                 raise TokenInvalidError()
-        else:
-            if not validate_token(t, self._token):
-                raise TokenInvalidError()
+            return "main" if validate_token(t, self._token) else "session"
+        if not validate_token(t, self._token):
+            raise TokenInvalidError()
+        return "main"
 
     def _require_main_token(self, query: dict) -> None:
         # Device management (desktop UI only): the main/QR token, never
@@ -550,6 +613,17 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
+        # The phone UI is plain local HTML/CSS/JS: no inline script, no
+        # remote origin, no framing. Inline STYLE stays allowed because
+        # the page toggles visibility with style attributes; images/video
+        # need data:/blob: (QR previews, screenshots, MediaRecorder).
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; media-src 'self' blob:; "
+            "connect-src 'self'; object-src 'none'; base-uri 'self'; "
+            "form-action 'self'; frame-ancestors 'none'")
 
     def _send_error_json(self, exc: OpenDropError) -> None:
         lang = getattr(self.server, "language", "en")
@@ -800,9 +874,11 @@ class OpenDropHandler(BaseHTTPRequestHandler):
     def _route_qr(self, query: dict, ip: str) -> None:
         # Outside /api/: without this line the route would generate PNGs
         # unbounded, and it hands out the token embedded in the image.
+        # MAIN token only: a paired device or a code-unlocked guest session
+        # must never be able to fetch a QR that encodes the desktop token.
         if not limiter_general.allow(ip):
             raise RateLimitError()
-        self._check_token(query, ip)
+        self._require_main_token(query)
         url = f"{getattr(self.server, 'scheme', SCHEME)}://{self.server.local_ip}:{self.server.port}/?token={self._token}"
         img = generate_qr_png(url)
         if img is None:
@@ -852,13 +928,16 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         self._send_json(data)
 
     def _route_quota(self, query: dict, ip: str) -> None:
-        self._check_token(query, ip)
+        method = self._check_token(query, ip)
         # Pairing extras on both branches: the window flag always, the
-        # device token only for an already-paired IP.
+        # device token only for the desktop (main token) or a device that
+        # already proved it holds that exact token. A guest session token
+        # arriving from the same IP must not receive the long-lived secret.
         extras = {
             "pairing": time.time() < getattr(self.server, "pairing_until", 0.0),
         }
-        if self._devices and self._devices.is_registered(ip):
+        if (method in ("main", "device") and self._devices
+                and self._devices.is_registered(ip)):
             extras["device"] = self._devices.token
         quota = getattr(self.server, "quota", None)
         if quota is None:
@@ -871,13 +950,13 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         })
 
     def _route_device_status(self, query: dict, ip: str) -> None:
-        self._check_token(query, ip)
+        method = self._check_token(query, ip)
         data = {"my_ip": ip, "associated": bool(self._devices and
                                                 self._devices.is_registered(ip))}
-        if data["associated"]:
-            # Only a paired device gets the pairing token and its
-            # share_info flag: the status page must not leak them to a
-            # merely authenticated (session-token) caller.
+        if data["associated"] and method in ("main", "device"):
+            # Only the desktop or the paired device itself gets the pairing
+            # token and its share_info flag: a mere session-token guest
+            # must not harvest the long-lived secret.
             rec = self._devices.get(ip) or {}
             data["device_token"] = self._devices.token
             data["share_info"] = bool(rec.get("share_info"))
@@ -910,7 +989,9 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                          "device": self._devices.token})
 
     def _route_device_prefs(self, query: dict, ip: str) -> None:
-        self._check_token(query, ip)
+        method = self._check_token(query, ip)
+        if method not in ("main", "device"):
+            raise TokenInvalidError("Paired device required")
         share_info = query.get("share_info", ["0"])[0] == "1"
         if not self._devices or not self._devices.set_share_info(ip, share_info):
             # After _check_token the IP is registered (or healed) in
@@ -950,10 +1031,14 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             # Another device's IP: the main/QR token only.
             self._require_main_token(query)
         else:
-            # Self-dissociation: an authenticated caller whose own IP is
-            # registered (session token or registered IP alike).
+            # Self-dissociation: only the paired device itself (proving the
+            # device token) or the desktop main token - a code-unlocked
+            # guest session at the same IP must not disconnect the paired
+            # device.
             target = ip
-            self._check_token(query, ip)
+            if not (validate_token(query.get("token", [""])[0], self._token)
+                    or self._check_device_token(query, ip)):
+                raise TokenInvalidError("Not a registered device")
             if not self._devices or not self._devices.is_registered(ip):
                 raise TokenInvalidError("Not a registered device")
         if self._devices:
@@ -977,12 +1062,12 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         self._send_json({"success": True, "expires_in": 60})
 
     def _route_settings(self, query: dict, ip: str) -> None:
-        # Desktop language/theme: the main/QR token or an already
-        # registered device IP (a paired device may follow or set the
-        # choice). A code-unlocked guest session token is NOT enough
-        # (it's handed to anyone who knows the backup code).
+        # Desktop language/theme: the main/QR token or the paired device
+        # itself (proving the device token). A bare registered IP or a
+        # code-unlocked guest session token is NOT enough (the backup code
+        # is handed to anyone who knows it).
         if not validate_token(query.get("token", [""])[0], self._token):
-            if not (self._devices and self._devices.is_registered(ip)):
+            if not self._check_device_token(query, ip):
                 raise TokenInvalidError()
         # Missing params normalize to the defaults, still 200.
         lang = normalize_lang(query.get("lang", [""])[0])
@@ -1308,6 +1393,15 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         # Destination ids are validated before the body is read.
         dest_dirs = self._remote_dest_dirs(query)
 
+        # Global quota: a remote send lands in real folders too, so it is
+        # bounded by the same ceiling as a normal upload. Reject early at
+        # offset 0 (before staging the body) and reserve exactly at
+        # finalize, covering every destination copy this send will make.
+        quota = getattr(self.server, "quota", None)
+        copies = max(1, len(dest_dirs))
+        if offset == 0 and quota is not None and quota.enabled:
+            quota.check(total * copies)
+
         staging_path = store.staging_path(upload_id)
         if offset == 0:
             store.prune()
@@ -1317,9 +1411,12 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             return
 
         content_type = self.headers.get("Content-Type", "")
-        content_length = int(self.headers.get("Content-Length", 0) or 0)
+        content_length = _content_length(self.headers)
         if "multipart/form-data" not in content_type:
             raise MultipartParseError("Invalid request format")
+
+        if quota is not None:
+            quota.reserve(content_length)
 
         self._body_drained = True
         old_timeout = self.connection.gettimeout()
@@ -1339,6 +1436,8 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             log_error(e, "remote upload parse")
             raise MultipartParseError("Cannot read the uploaded file") from e
         finally:
+            if quota is not None:
+                quota.release(content_length)
             try:
                 self.connection.settimeout(old_timeout)
             except OSError:
@@ -1352,6 +1451,14 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                 raise FilenameUnsafeError(error)
             raise MultipartParseError(error)
 
+        # A slice may never push staging past the announced total size:
+        # otherwise a phone client could lie about `total` to bypass the
+        # quota pre-check and park an oversized staging file for hours.
+        if committed > total:
+            store.discard(upload_id)
+            self._send_json({"success": False, "size": 0}, status=409)
+            return
+
         if not last:
             self._send_json({"success": True, "size": committed})
             return
@@ -1363,13 +1470,20 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         except OSError as e:
             log_error(e, "remote upload hash")
             raise DiskError("Cannot read the uploaded file") from e
+        reserved = total * copies
+        if quota is not None:
+            quota.reserve(reserved)
         try:
-            written = store.finalize(upload_id, safe_name, dest_dirs)
-        except DiskError:
-            raise
-        except OSError as e:
-            log_error(e, "remote upload finalize")
-            raise DiskError("Cannot finalize the uploaded file") from e
+            try:
+                written = store.finalize(upload_id, safe_name, dest_dirs)
+            except DiskError:
+                raise
+            except OSError as e:
+                log_error(e, "remote upload finalize")
+                raise DiskError("Cannot finalize the uploaded file") from e
+        finally:
+            if quota is not None:
+                quota.release(reserved)
         self._send_json({
             "success": True,
             "filename": written[0]["name"] if len(written) == 1 else safe_name,
@@ -1519,7 +1633,7 @@ class OpenDropHandler(BaseHTTPRequestHandler):
     def _handle_upload(self, upload_id=None, safe_name=None, offset=0, total=0,
                        last=False):
         content_type = self.headers.get("Content-Type", "")
-        content_length = int(self.headers.get("Content-Length", 0))
+        content_length = _content_length(self.headers)
 
         if "multipart/form-data" not in content_type:
             raise MultipartParseError("Invalid request format")
@@ -1531,6 +1645,11 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             # from the already-validated query name + this send's id.
             dest_dir = Path(self._download_dir)
             staging_path = dest_dir / f"{safe_name}.{upload_id}.part"
+            # The staging name is computed, not taken from the user: make
+            # sure a pre-existing symlink/junction under that name cannot
+            # redirect the write outside the receive folder.
+            if not is_safe_path(self._download_dir, staging_path.name):
+                raise FilenameUnsafeError("File name not allowed")
             staging = (staging_path, offset)
             # This send already completed and its final response was lost:
             # answer the retried slice with the recorded result instead of
@@ -1748,7 +1867,9 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         files = []
         try:
             for f in sorted(share_dir.iterdir()):
-                if f.is_file():
+                # A symlink/junction inside the shared folder that points
+                # outside it is never advertised (downloads refuse it too).
+                if f.is_file() and is_safe_path(str(share_dir), f.name):
                     files.append({"name": f.name, "size": f.stat().st_size})
         except OSError as e:
             log_error(e, "list_files")

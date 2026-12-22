@@ -10,6 +10,7 @@ code get their own short-lived tokens that the regular OpenDrop routes
 never accept, and rotation kills every one of them.
 """
 import json
+import os
 import secrets
 import threading
 import time
@@ -93,16 +94,25 @@ class RemoteAccess:
         return code, rotated_at
 
     def _persist(self, code: str, rotated_at: float) -> None:
+        tmp = self._path.with_suffix(".json.tmp")
         try:
             self._dir.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(".json.tmp")
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"code": code, "rotated_at": rotated_at}, f, indent=2)
-            tmp.replace(self._path)
+            # The access code is a secret: keep the file private and leave
+            # no temporary copy behind when the replace fails.
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+            os.replace(tmp, self._path)
         except OSError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
             # A read-only config folder must not crash the engine: the code
             # still lives in memory for this run.
-            pass
 
     def validate_code(self, candidate: object) -> bool:
         normalized = normalize_remote_code(candidate)

@@ -113,16 +113,24 @@ class DeviceRegistry:
     def _save_locked(self) -> None:
         if not self._token:
             self._token = generate_token()
+        tmp = self._path.with_name(self._path.name + ".tmp")
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_name(self._path.name + ".tmp")
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"device_token": self._token,
                            "devices": self._devices,
                            "revoked": self._revoked}, f, indent=2)
+            # The pairing token is a secret, like session.json's token.
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
             os.replace(tmp, self._path)
         except OSError:
-            pass
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
     # --- token ----------------------------------------------------------
 

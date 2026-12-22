@@ -16,12 +16,27 @@ def sanitize_filename(name: str) -> str:
     if not name:
         name = "unnamed_file"
     stem, ext = os.path.splitext(name)
-    if stem.upper() in DANGEROUS_NAMES:
+    # Windows ignores trailing dots/spaces when resolving a device name
+    # ("CON .txt" still opens the console), so trim them before the
+    # reserved-name check too.
+    if stem.rstrip(" .").upper() in DANGEROUS_NAMES:
         stem = f"_{stem}"
     return stem + ext
 
 
 def is_safe_path(base_dir: str, target: str) -> bool:
-    resolved = os.path.realpath(os.path.join(base_dir, target))
-    base = os.path.realpath(base_dir)
-    return resolved.startswith(base + os.sep) or resolved == base
+    """True only when `target` resolves inside `base_dir`.
+
+    Compares path COMPONENTS (``commonpath``) instead of a string prefix:
+    on Windows the comparison must be case-insensitive, and a plain
+    ``startswith`` also let a sibling such as ``share-evil`` match
+    ``share``. ``realpath`` first resolves ``..``, symlinks and
+    junctions, so a link pointing outside the folder is refused too.
+    Different drives (or an unusable path) answer False, never raise.
+    """
+    try:
+        resolved = os.path.realpath(os.path.join(base_dir, target))
+        base = os.path.realpath(base_dir)
+        return os.path.normcase(os.path.commonpath([base, resolved])) == os.path.normcase(base)
+    except (OSError, ValueError):
+        return False

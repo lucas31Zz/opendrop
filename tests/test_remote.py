@@ -260,6 +260,18 @@ def _remote_access_unit_tests():
         with open(code_path, encoding="utf-8") as f:
             r.check("rotated code is persisted",
                     json.load(f).get("code") == new_code)
+        if os.name != "nt":
+            r.check("remote.json is private (0600)",
+                    (os.stat(code_path).st_mode & 0o077) == 0,
+                    oct(os.stat(code_path).st_mode))
+
+        # A failed atomic replace must not leave the temporary copy (which
+        # holds the secret code) behind.
+        with mock.patch("opendrop.security.remote.os.replace",
+                        side_effect=OSError("disk full")):
+            ra4.rotate()
+        r.check("failed remote.json replace removes its temp file",
+                not os.path.exists(code_path + ".tmp"))
 
         # invalidate_all.
         c = ra4.create_session()
@@ -968,6 +980,100 @@ def _remote_upload_tests():
         shutil.rmtree(cfg3, ignore_errors=True)
 
 
+def _remote_upload_quota_tests():
+    print("--- Remote uploads vs global quota ---\n")
+    _reset_limiters()
+    root = tempfile.mkdtemp(prefix="od_remote_quota_", dir=_WORKSPACE)
+    cfg = tempfile.mkdtemp(prefix="od_remote_cfg_", dir=_WORKSPACE)
+    other = os.path.join(root, "other")
+    os.makedirs(other)
+    save_config({"remote_destinations": [dd, other]}, cfg)
+    server, port, token = _start_server(config_dir=cfg,
+                                        global_quota_bytes=10000)
+    created = []
+    try:
+        status, data = _unlock(port, server.remote.code)
+        rtoken = data.get("rtoken", "")
+
+        # Above the global quota: refused before staging/finalize (507).
+        over = b"x" * 12000
+        st, _, body = _remote_upload(port, rtoken, "ababababcccccccc",
+                                     "too_big.bin", over, dest="0")
+        res = _json(body)
+        r.check("remote upload over quota = 507", st == 507, (st, res))
+        r.check("over-quota remote upload copies nothing",
+                not Path(dd, "too_big.bin").exists()
+                and not Path(other, "too_big.bin").exists())
+        r.check("over-quota remote upload leaves no staging",
+                not list(server.remote_uploads.root.glob("*.part")))
+
+        # Two destination copies count twice against the quota (6000*2 >
+        # 10000 even though one copy alone would fit).
+        limiter_upload.reset()
+        two_copies = b"y" * 6000
+        st, _, body = _remote_upload(port, rtoken, "ababababcccccccd",
+                                     "two.bin", two_copies, dest="0,1")
+        r.check("remote upload counts every destination copy (507)",
+                st == 507, (st, _json(body)))
+        r.check("refused multi-copy upload copies nothing",
+                not Path(dd, "two.bin").exists()
+                and not Path(other, "two.bin").exists())
+
+        # A chunked send announcing a total over quota is refused at
+        # offset 0, before any byte is accepted.
+        limiter_upload.reset()
+        st, _, body = _remote_upload(port, rtoken, "ababababccccccce",
+                                     "chunk.bin", b"z", offset=0, total=20000,
+                                     last=0, dest="0")
+        r.check("chunked over-quota remote upload refused at offset 0 (507)",
+                st == 507, (st, _json(body)))
+        r.check("refused chunked upload leaves no staging",
+                not list(server.remote_uploads.root.glob("*.part")))
+
+        # A slice cannot lie about `total` to stage more than announced:
+        # the body itself is quota-checked before reading, and a slice
+        # that pushes staging past total is refused and discarded.
+        limiter_upload.reset()
+        st, _, body = _remote_upload(port, rtoken, "ababababccccccd0",
+                                     "liar_body.bin", b"q" * 12000,
+                                     offset=0, total=1, last=0, dest="0")
+        r.check("remote slice body above quota refused before staging (507)",
+                st == 507, (st, _json(body)))
+        r.check("refused slice body leaves no staging",
+                not list(server.remote_uploads.root.glob("*.part")))
+
+        limiter_upload.reset()
+        st, _, body = _remote_upload(port, rtoken, "ababababccccccd1",
+                                     "liar_total.bin", b"L" * 2000,
+                                     offset=0, total=1, last=0, dest="0")
+        r.check("remote slice past announced total refused (409)",
+                st == 409, (st, _json(body)))
+        r.check("over-total slice leaves no staging",
+                not list(server.remote_uploads.root.glob("*.part")))
+
+        # Still within quota: accepted and written normally.
+        limiter_upload.reset()
+        fits = b"ok" * 10
+        st, _, body = _remote_upload(port, rtoken, "ababababcccccccf",
+                                     "fits.bin", fits, dest="0")
+        r.check("remote upload within quota = 200", st == 200,
+                (st, _json(body)))
+        r.check("within-quota remote upload lands in receive folder",
+                Path(dd, "fits.bin").read_bytes() == fits)
+        created.append(Path(dd, "fits.bin"))
+    finally:
+        for path in created:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        server.shutdown()
+        server.server_close()
+        _reset_limiters()
+        shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(cfg, ignore_errors=True)
+
+
 def _screenshot_tests():
     print("--- Screenshots (scoped, mocked capture, limits) ---\n")
     _reset_limiters()
@@ -1568,6 +1674,7 @@ def test_remote():
     _unlock_and_isolation_tests()
     _configured_destinations_tests()
     _remote_upload_tests()
+    _remote_upload_quota_tests()
     _screenshot_tests()
     _stream_tests()
     _rate_limit_tests()

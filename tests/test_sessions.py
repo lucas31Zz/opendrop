@@ -235,6 +235,42 @@ def test_sessions():
     state = load_session_state(directory=state_dir)
     r.check("Session state round-trip",
             state == {"token": "TOKENPERSISTANT", "code": "ABC234"}, state)
+    r.check("Session state write leaves no .tmp file",
+            not os.path.exists(os.path.join(state_dir, "session.json.tmp")))
+
+    # Audit 1.2: writes are atomic - a failure mid-write must leave the
+    # previous file intact and clean up the temporary.
+    import opendrop.config.config as config_module
+    config_module.save_config({"download_directory": "D1",
+                               "share_directory": "S1"}, state_dir)
+    real_dump = config_module.json.dump
+
+    def _failing_dump(obj, fh, **kwargs):
+        fh.write('{"partial":')
+        raise OSError("simulated disk full")
+
+    config_module.json.dump = _failing_dump
+    try:
+        save_session_state("NEWTOKEN", "XYZ789", directory=state_dir)
+        r.check("Failed session save keeps previous state",
+                load_session_state(directory=state_dir)
+                == {"token": "TOKENPERSISTANT", "code": "ABC234"})
+        r.check("Failed session save removes temp file",
+                not os.path.exists(os.path.join(state_dir, "session.json.tmp")))
+        try:
+            config_module.save_config({"download_directory": "D2",
+                                       "share_directory": "S2"}, state_dir)
+            raised = False
+        except OSError:
+            raised = True
+        cfg = config_module.load_config(state_dir)
+        r.check("Failed config save raises and keeps previous config",
+                raised and cfg.get("download_directory") == "D1"
+                and cfg.get("share_directory") == "S1", cfg)
+        r.check("Failed config save removes temp file",
+                not os.path.exists(os.path.join(state_dir, "config.json.tmp")))
+    finally:
+        config_module.json.dump = real_dump
 
     with open(os.path.join(state_dir, "session.json"), "w") as f:
         f.write("{corrompu")

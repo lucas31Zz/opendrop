@@ -98,17 +98,34 @@ class QuotaTracker:
         additional = max(0, int(additional))
         with self._lock:
             used = directory_usage(self.directory) + self._reserved
-            if used + additional > self.limit_bytes:
-                if self.lang == "fr":
-                    raise QuotaExceededError(
-                        "Quota global atteint : "
-                        f"{format_size(used, self.lang)} utilise sur "
-                        f"{format_size(self.limit_bytes, self.lang)}")
-                raise QuotaExceededError(
-                    "Global quota reached: "
-                    f"{format_size(used, self.lang)} used of "
-                    f"{format_size(self.limit_bytes, self.lang)}")
+            self._raise_if_over(used, additional)
             self._reserved += additional
+
+    def check(self, additional: int) -> None:
+        """Refuse now if `additional` would exceed the quota, without reserving.
+
+        Used to reject a remote send before its body is staged; the exact
+        decision is still taken by reserve() right before the files land
+        in a destination (concurrent uploads can change the numbers).
+        """
+        if not self.enabled:
+            return
+        additional = max(0, int(additional))
+        with self._lock:
+            used = directory_usage(self.directory) + self._reserved
+            self._raise_if_over(used, additional)
+
+    def _raise_if_over(self, used: int, additional: int) -> None:
+        if used + additional > self.limit_bytes:
+            if self.lang == "fr":
+                raise QuotaExceededError(
+                    "Quota global atteint : "
+                    f"{format_size(used, self.lang)} utilise sur "
+                    f"{format_size(self.limit_bytes, self.lang)}")
+            raise QuotaExceededError(
+                "Global quota reached: "
+                f"{format_size(used, self.lang)} used of "
+                f"{format_size(self.limit_bytes, self.lang)}")
 
     def release(self, additional: int) -> None:
         if not self.enabled:

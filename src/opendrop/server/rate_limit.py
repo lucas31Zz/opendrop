@@ -4,16 +4,32 @@ import time
 
 
 class RateLimiter:
+    # Hard cap on the number of tracked IPs. Behind a trusted proxy (or a
+    # long-lived instance seeing many addresses) the map used to grow
+    # forever: a new entry is now only created after stale ones are
+    # pruned, so memory stays bounded.
+    MAX_IPS = 4096
+
     def __init__(self, max_requests: int = 60, window: int = 60):
         self._max = max_requests
         self._window = window
         self._requests: dict[str, collections.deque] = {}
         self._lock = threading.Lock()
 
+    def _prune_locked(self, now: float) -> None:
+        stale = [ip for ip, q in self._requests.items()
+                 if not q or now - q[-1] > self._window]
+        for ip in stale:
+            del self._requests[ip]
+
     def allow(self, ip: str) -> bool:
         now = time.monotonic()
         with self._lock:
             if ip not in self._requests:
+                if len(self._requests) >= self.MAX_IPS:
+                    self._prune_locked(now)
+                    if len(self._requests) >= self.MAX_IPS:
+                        return False
                 self._requests[ip] = collections.deque()
             q = self._requests[ip]
             while q and now - q[0] > self._window:

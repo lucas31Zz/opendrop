@@ -35,6 +35,15 @@ Install and getting started: see [README.md](README.md).
   function (tested)
 - Unlocking hands out a fresh 32-character token with the same rights: each
   unlocked device gets its own token, no rights are granular
+- **A registered IP is not a credential**: DHCP leases move between
+  devices, so the bare source address is never trusted. A paired browser
+  proves its long-lived pairing token (`device=`, compared in constant
+  time) plus its device id (`did=`), which heals a moved IP. Settings,
+  preferences, self-dissociation and the device-token fields of
+  `/api/device/status` and `/api/quota` require the main token or that
+  device token; a session token obtained from the backup code cannot read
+  the device token or change settings. `/qr` and `/api/devices` require
+  the main token only
 - Every route marked "token required" in the section 5 table is enforced
   server-side; a missing or expired token gives 403
 - **Remote access has its own 8-character access code** (`ABCD-EFGH`,
@@ -57,10 +66,19 @@ Install and getting started: see [README.md](README.md).
 - On upload, the name is reduced to its basename, dangerous characters
   (`< > : " / \ | ? *`, control chars) are swapped for `_`, leading and
   trailing dots and spaces are dropped, and Windows reserved names (CON,
-  PRN, COM1...) are rejected: only the file name is left
+  PRN, COM1...) are rejected even when followed by trailing spaces/dots:
+  only the file name is left
 - On download, the path is resolved against the share folder (is_safe_path,
   with `realpath`): any attempt to get out of the folder (`..`, the `/`
-  separator, a symlink) gives 400 "Path not allowed"
+  separator, a symlink/junction) gives 400 "Path not allowed". The
+  containment test compares resolved path COMPONENTS case-insensitively
+  (`normcase` + `commonpath`), so a sibling prefix folder, a mixed-case
+  Windows path or a different drive/UNC path is refused too
+- The share listing (`/api/files`) only advertises entries whose resolved
+  path stays inside the share folder; external links are hidden. Chunked
+  upload staging names (including the computed `.part` name) are checked
+  the same way, so a pre-existing link cannot redirect a write outside
+  the receive folder
 - Only files inside the share folder are downloadable
 - Remote uploads never take paths from the phone: they carry destination
   ids picked from the server-side `remote_destinations` config (at most
@@ -91,6 +109,18 @@ Install and getting started: see [README.md](README.md).
   - Remote uploads: the same 10 new uploads / minute and 240 slices /
     minute per IP as regular uploads; abandoned staging slices are pruned
     after 12 h and the staging folder is deleted when the engine stops
+- The per-IP rate-limiter map is bounded (4096 active IPs): stale
+  entries are pruned first, and a new IP is refused when the map is full
+  instead of growing without limit
+- Concurrent connections are capped (96): connections over the cap are
+  closed immediately instead of spawning an unbounded number of threads
+- A malformed `Content-Length` (non-ASCII-digits) answers 400, never a
+  500. Chunked uploads check the global quota before any slice is staged
+  and reserve/release it around each write. Remote (phone) uploads check
+  the announced total against the quota at offset 0, reserve the body
+  against the quota before reading it, reject any slice that would push
+  staging past its announced total, and reserve every destination copy
+  at finalize
 - No fixed size limit: the optional global quota (507) is the only
   size-based refusal, and the rate limits above still apply. The request
   body is strictly bounded by Content-Length: lying about the length
@@ -108,6 +138,10 @@ Install and getting started: see [README.md](README.md).
 - Generic error messages for internal errors
 - The server's real paths are never exposed (see section 6)
 - The `Server` header only carries `OpenDrop`, no Python version
+- Every response carries the security headers `X-Content-Type-Options:
+  nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store` and a
+  Content-Security-Policy (`default-src 'self'`, `script-src 'self'`,
+  `frame-ancestors 'none'`)
 - HTML error responses are short, escaped, and carry the same security
   headers as everything else
 - Remote endpoints answer only with a valid scoped token; the phone's
@@ -121,26 +155,26 @@ Truth table tested by `python -m tests.test_routes`:
 | Route | Access | Note |
 |---|---|---|
 | `POST /api/upload` | token required | rate limit 10/min per IP |
-| `GET /api/files` | token required | lists the share folder (files offered) |
+| `GET /api/files` | token required | lists the share folder (files offered; links resolving outside are hidden) |
 | `GET /api/progress` | token required | upload progress |
-| `GET /api/quota` | token required | usage + global quota |
+| `GET /api/quota` | token required | usage + global quota; `device` only for main token or paired device token |
 | `GET /api/download/*` | token required | rate limit 30/min per IP |
-| `GET /qr` | token required | rate limit 120/min (the PNG embeds the token) |
+| `GET /qr` | main token only | rate limit 120/min (the PNG embeds the main token) |
 | `POST /api/session/unlock` | 6-character code | rate limit 5/min per IP, response = token |
 | `GET /api/devices` | main token only | desktop device list; a session token (even code-unlocked) is refused |
-| `GET /api/device/status` | token or registered IP | `device_token` + `share_info` only go to a registered IP, never to a session-token caller |
+| `GET /api/device/status` | token required | `associated` for any valid token; `device_token` + `share_info` only for the main token or a paired device proving its device token |
 | `POST /api/device/pair` | device token | rate limit 5/min per IP, response = session token |
-| `POST /api/device/prefs` | token (registered IP included) | sets `share_info` on the caller's own device record |
-| `POST /api/device/dissociate` | main token + `ip=`, or own registered IP | removes the record, invalidates that IP's sessions (the main session survives), tombstones the device (ip + device id) so the pairing token it still stores cannot heal it back in - only an explicit re-pair or a reset clears the tombstone |
+| `POST /api/device/prefs` | main token or paired device token | sets `share_info` on the caller's own device record; a bare registered IP or a guest session is refused |
+| `POST /api/device/dissociate` | main token + `ip=`, or self with main token or own device token | removes the record, invalidates that IP's sessions (the main session survives), tombstones the device (ip + device id) so the pairing token it still stores cannot heal it back in - only an explicit re-pair or a reset clears the tombstone |
 | `POST /api/device/reset` | main token only | rotates device_token, removes ALL records, invalidates their sessions (main/QR kept) |
 | `POST /api/device/pairing` | main token only | opens the 60 s pairing window |
-| `POST /api/settings` | main token or registered IP | language + theme, normalized then persisted to config.json; a code-unlocked guest token is refused |
+| `POST /api/settings` | main token or paired device token | language + theme, normalized then persisted to config.json; a bare registered IP or a code-unlocked guest token is refused |
 | `POST /api/remote/unlock` | remote access code | rate limit 5/min per IP; response = scoped `rtoken` (8 h default), kept in memory |
 | `POST /api/remote/disconnect` | rtoken | invalidates the caller's remote session |
 | `GET /api/remote/info` | rtoken | live PC info, monitors, destination ids/display names (no full paths) |
 | `POST /api/remote/screenshot` | rtoken | PNG bytes in memory, rate limit 20/min per IP |
 | `GET /api/remote/stream` | rtoken | MJPEG live screen; 12 opens/min/IP, 4 concurrent, 30 min cap; `hq=1` selects the sharper recording profile |
-| `POST /api/remote/upload` | rtoken | staged upload to selected destination ids (max 10), upload limits apply |
+| `POST /api/remote/upload` | rtoken | staged upload to selected destination ids (max 10), upload limits and global quota apply (body and announced total checked) |
 | `GET /api/remote/state` | main token only | current remote code, rotation timestamp, active remote sessions |
 | `POST /api/remote/rotate` | main token only | rotates the remote code and invalidates every remote session |
 | `GET /api/info` | public | discovery route (ip + port) for the desktop app and the probe; the `session` block (active session count, duration) only goes out to a valid token holder, and a bad token gives 403; never any remote code/state |
@@ -166,6 +200,11 @@ Truth table tested by `python -m tests.test_routes`:
   (tested: byte-identical after a settings write). The device token
   changes only via `POST /api/device/reset` (which also clears the
   tombstones); an explicit re-pair clears the tombstones it matches.
+- `config.json`, `session.json`, `devices.json` and `remote.json` are
+  written atomically (temporary file then replace), the temporary copy is
+  removed if the write fails, and files holding secrets (`session.json`,
+  `devices.json`, `remote.json`) are created with `0600` permissions on
+  POSIX.
 - The download filename is encoded with an ASCII fallback first, then
   `filename*=UTF-8''...`: a non-Latin-1 name no longer breaks the header,
   and no control character (CR/LF) can be injected into it
@@ -455,10 +494,12 @@ application:
   unsupported digest format is refused as well (nothing is kept and
   nothing executes);
 - the release metadata call runs on its own client with certificate
-  verification **on** (only the local engine's certificate - signed by
-  its own local CA - is ever accepted without verification) and a 15
-  second timeout, so an unreachable network stays silent instead of
-  alarming;
+  verification **on** and a 15 second timeout, so an unreachable network
+  stays silent instead of alarming; the desktop's calls to its own local
+  engine use `https://127.0.0.1` and pin `certs/ca.crt` (system roots
+  disabled, no proxy). Update asset URLs must be HTTPS, and the tag,
+  digest and asset URL used by the installer are the ones accepted by the
+  latest check (a forged or changed release cannot redirect the install)
 - on Windows the installer is handed to the OS with elevation (`runas`,
   declining it aborts) and runs with the same `AppId` / prefix as the
   previous installation, **never** through the uninstaller (which would
@@ -470,6 +511,12 @@ application:
 - *Skip this version* is stored in the webview's `localStorage` under
   `opendrop-update-dismissed-<tag>` (it used to be `skip_version` in
   `config.json`), one key per release.
+- Desktop IPC hardening: external URLs launch directly through the OS
+  (`ShellExecuteW` / `xdg-open`) instead of `cmd /C start`; opening,
+  renaming, deleting and put-back actions stay inside the configured
+  receive/share folders with validated child names; config saves only
+  accept known keys and valid values; the webview enforces a Content
+  Security Policy and has no inline script or style.
 
 An update is always opt-in: the startup check only opens the dialogue, it
 never installs anything on its own.
@@ -483,20 +530,20 @@ Python 3.12, no external framework):
 
 | Command | What it proves | Result |
 |---|---|---|
-| `python -m tests.test_security` | tokens, paths, origin, incomplete body, write failure, the per-request cap being gone, logs with no secrets | 35/35 |
+| `python -m tests.test_security` | tokens, paths, origin, incomplete body, write failure, the per-request cap being gone, logs with no secrets, desktop path/URL/config validation, CSP | 50/50 |
 | `python -m tests.test_routes` | route truth table (section 5) | 50/50 |
 | `python -m tests.test_paths` | no absolute path in any response (section 6) | 41/41 |
 | `python -m tests.test_quota` | global quota, simultaneous reservations, exact fill, 507 | 40/40 |
-| `python -m tests.test_sessions` | sessions, expiration, session code, rotation through `opendrop.main` | 34/34 |
+| `python -m tests.test_sessions` | sessions, expiration, session code, rotation through `opendrop.main`, atomic state write | 39/39 |
 | `python -m tests.test_tls` | local CA + signed leaf (issuer, BasicConstraints), `/ca.crt` download, key/cert, EKU, renewal, CA stability, forced HTTPS | 29/29 |
-| `python -m tests.test_server` | general routes, port already in use, TIME_WAIT probe, fast startup, upload idle window, chunked-upload staging (append rules, 409 resync, uniquify-at-rename, cancel, query-name-wins, traversal containment, idempotent final retry) | 42/42 |
-| `python -m tests.test_beta` (+ `--large`) | full run-through, file batches, traversal attempts | 63/63 and 75/75 |
-| `python -m tests.test_devices` | device pairing: registry, registered-IP trust, pairing quotas, dissociate vs reset, revocation tombstones | 72/72 |
+| `python -m tests.test_server` | general routes, port already in use, TIME_WAIT probe, fast startup, upload idle window, chunked-upload staging (append rules, 409 resync, uniquify-at-rename, cancel, query-name-wins, traversal containment, idempotent final retry), connection cap | 42/42 |
+| `python -m tests.test_beta` (+ `--large`) | full run-through, file batches, traversal attempts | 62/62 and 74/74 |
+| `python -m tests.test_devices` | device pairing: device-token authentication, pairing quotas, dissociate vs reset, revocation tombstones, atomic private registry | 84/84 |
 | `python -m tests.test_zip_web` | browser zip engine: streaming ZIP64, progress/cancel, ZipCrypto round-trip verified by Python's `zipfile` | 47/47 |
 | `python -m tests.test_e2e` | multi-browser UI flows against the real HTTPS server: uploads (single- and two-slice), cancel, Range resume, the `beforeunload` guard, the PWA service worker, the trust guides, the `#pair=` pairing overlay vs a desktop Disconnect | 22/22 |
-| `python -m tests.test_remote` | remote code/session isolation, destination ids and 10-folder cap, staged multi-destination uploads, screenshots in memory, live stream + HQ profile, rate limits, log redaction | 229/229 |
+| `python -m tests.test_remote` | remote code/session isolation, destination ids and 10-folder cap, staged multi-destination uploads, quota enforcement, screenshots in memory, live stream + HQ profile, rate limits, log redaction, atomic private state | 243/243 |
 
-Twelve suites, 704 checks in total.
+Twelve suites, 749 checks in total (large-file `test_beta` included: 761).
 
 ---
 

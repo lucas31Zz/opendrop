@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+from unittest import mock
 
 from tests.conftest import (TestResult, _start_server, urlopen, _url,
                             SSL_CONTEXT, ip)
@@ -66,6 +67,15 @@ def test_registry_core():
     reloaded = DeviceRegistry(d)
     r.check("persistence: token and empty list after remove",
             len(reloaded.token) == 32 and reloaded.list_devices() == [])
+    if os.name != "nt":
+        r.check("devices.json is private (0600)",
+                (os.stat(path).st_mode & 0o077) == 0,
+                oct(os.stat(path).st_mode))
+    with mock.patch("opendrop.security.devices.os.replace",
+                    side_effect=OSError("disk full")):
+        reg.register("6.6.6.6", did="dY")
+    r.check("failed devices.json replace removes its temp file",
+            not os.path.exists(path + ".tmp"))
 
     r.check("parse UA: iPhone/Safari",
             parse_user_agent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
@@ -109,14 +119,25 @@ def test_auth_heal():
         r.check("unregistered IP, no token = 403", status == 403, status)
 
         server.devices.register("127.0.0.1", ua="test")
+        # Audit 1.2: a registered IP alone is NOT a credential (a DHCP
+        # lease moves between devices). The long-lived device token is.
         status, _, _ = _get(port, "/api/files")
-        r.check("registered IP, no token = 200", status == 200, status)
-        status, _, body = _get(port, "/api/quota")
+        r.check("registered IP, no credential = 403", status == 403, status)
+        status, _, _ = _get(port, "/api/quota")
+        r.check("quota: registered IP without credential = 403",
+                status == 403, status)
+        status, _, body = _get(port, "/api/quota?device=" + server.devices.token
+                               + "&did=test")
         data = json.loads(body)
-        r.check("quota: device token resynced for registered IP",
-                data.get("device") == server.devices.token, data)
+        r.check("quota: device token accepted + resynced",
+                status == 200 and data.get("device") == server.devices.token, data)
         r.check("quota: pairing flag present and False",
                 data.get("pairing") is False, data)
+        status, _, _ = _get(port, "/qr?device=" + server.devices.token + "&did=test")
+        r.check("GET /qr with device token = 403 (main token only)", status == 403, status)
+        status, _, body = _get(port, "/qr?token=" + token)
+        r.check("GET /qr with main token = 200 PNG",
+                status == 200 and body[:8] == b"\x89PNG\r\n\x1a\n", status)
         # Task 2 isolation: the registry must live under the temp config
         # dir, never under the real user config dir.
         r.check("config isolated: devices.json under temp dir",
@@ -134,8 +155,8 @@ def test_auth_heal():
         r.check("heal: stale old-IP record with same did removed",
                 not server2.devices.is_registered("9.9.9.9"))
         status, _, _ = _get(port2, "/api/files?device=0000")
-        r.check("registered IP + invalid device param still 200 (order 1 beats 2)",
-                status == 200, status)
+        r.check("registered IP + invalid device param = 403 (no implicit trust)",
+                status == 403, status)
     finally:
         server2.shutdown(); server2.server_close()
 
@@ -169,18 +190,36 @@ def test_pair_status_prefs():
                 and bool(server.devices.get("127.0.0.1")["ua"])
                 and server.devices.get("127.0.0.1")["share_info"] is True)
 
-        status, _, body = _get(port, "/api/device/status?token=" + data["token"])
+        status, _, body = _get(port, "/api/device/status?token=" + data["token"]
+                               + "&device=" + server.devices.token + "&did=DID-A")
         s = json.loads(body)
         r.check("status: associated + device_token + share_info",
                 s.get("associated") is True and s.get("device_token") == server.devices.token
                 and s.get("share_info") is True and s.get("my_ip") == "127.0.0.1", s)
 
+        # Audit 1.2: a guest session token created at the same (paired) IP
+        # must neither see the pairing token nor change pairing prefs.
+        guest = server.sessions.create(ip=ip)
+        status, _, body = _get(port, "/api/device/status?token=" + guest)
+        gs = json.loads(body)
+        r.check("guest session at paired IP: no device_token/share_info",
+                status == 200 and gs.get("associated") is True
+                and "device_token" not in gs and "share_info" not in gs, gs)
+        status, _, body = _get(port, "/api/quota?token=" + guest)
+        q = json.loads(body)
+        r.check("guest session at paired IP: no device token in quota",
+                status == 200 and "device" not in q, q)
+        status, _, _ = _post(port, "/api/device/prefs?share_info=0&token=" + guest)
+        r.check("prefs: guest session token refused (403)", status == 403, status)
+
         status, _, _ = _post(port, "/api/device/pair?device=WRONG")
         r.check("pair invalid device token = 403", status == 403, status)
 
-        status, _, _ = _post(port, "/api/device/prefs?share_info=0")
-        r.check("prefs: share_info flipped off",
-                status == 200 and server.devices.get("127.0.0.1")["share_info"] is False)
+        status, _, _ = _post(port, "/api/device/prefs?share_info=0&device="
+                             + server.devices.token + "&did=DID-A")
+        r.check("prefs: share_info flipped off with device token",
+                status == 200 and server.devices.get("127.0.0.1")["share_info"] is False,
+                status)
     finally:
         server.shutdown(); server.server_close()
 
@@ -203,6 +242,9 @@ def test_desktop_endpoints():
     try:
         status, _, body = _post(port, "/api/session/unlock?code=ABC234")
         guest = json.loads(body)["token"]
+        status, _, _ = _get(port, "/qr?token=" + guest)
+        r.check("GET /qr with guest session token = 403 (main token only)",
+                status == 403, status)
 
         status, _, _ = _get(port, "/api/devices")
         r.check("GET /api/devices no token = 403", status == 403, status)
@@ -273,8 +315,13 @@ def test_desktop_endpoints():
         guest2 = json.loads(body)["token"]
         server2.devices.register("127.0.0.1", did="SELF")
         status, _, _ = _post(port2, "/api/device/dissociate?token=" + guest2)
-        r.check("self-dissociation (session token, no ip) removes record",
-                status == 200 and not server2.devices.is_registered("127.0.0.1"))
+        r.check("self-dissociation: guest session token refused (403)",
+                status == 403 and server2.devices.is_registered("127.0.0.1"), status)
+        status, _, _ = _post(port2, "/api/device/dissociate?device="
+                             + server2.devices.token + "&did=SELF")
+        r.check("self-dissociation: device token removes record",
+                status == 200 and not server2.devices.is_registered("127.0.0.1"),
+                status)
     finally:
         server2.shutdown(); server2.server_close()
 
@@ -319,13 +366,27 @@ def test_settings():
         server.devices.register("127.0.0.1", did="D1")   # writes devices.json
         dev_before = open(dev_path, "rb").read()
 
-        status, _, body = _post(port, "/api/settings?lang=fr&theme=light")
-        r.check("settings from registered IP with NO token = 200", status == 200, status)
+        status, _, _ = _post(port, "/api/settings?lang=fr&theme=light")
+        r.check("settings from registered IP with NO credential = 403",
+                status == 403, status)
+        r.check("settings: rejected request wrote no config",
+                not os.path.exists(cfg_path))
+        # First device-authenticated save (also stores the request UA once),
+        # then snapshot the registry and check a second save leaves it
+        # byte-identical.
+        status, _, body = _post(port, "/api/settings?lang=fr&theme=light&device="
+                                + server.devices.token + "&did=D1")
+        r.check("settings with device token = 200", status == 200, status)
         r.check("settings: live-set lang+theme",
                 server.language == "fr" and server.theme == "light")
         cfg = json.load(open(cfg_path, encoding="utf-8"))
         r.check("settings: persisted to config.json in config_dir",
                 cfg.get("language") == "fr" and cfg.get("theme") == "light", cfg)
+        dev_before = open(dev_path, "rb").read()
+        status, _, _ = _post(port, "/api/settings?lang=fr&theme=dark&device="
+                             + server.devices.token + "&did=D1")
+        r.check("settings: second save with device token = 200",
+                status == 200 and server.theme == "dark", status)
         r.check("Review3: devices.json byte-identical after settings write",
                 open(dev_path, "rb").read() == dev_before)
     finally:

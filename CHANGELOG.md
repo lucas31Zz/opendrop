@@ -5,6 +5,52 @@ All notable changes to this project are documented in this file.
 Format adapted from [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.2.0] - 2026-12-22
+
+### Security
+
+- **Local-network authentication no longer trusts a registered IP**:
+  the long-lived device token (`device=` + `did=`) is now required to
+  pair, heal a moved IP, change settings or preferences and dissociate;
+  a bare registered IP is refused. A session token from the backup code
+  cannot read the device token or change settings, and `/qr` requires
+  the main token.
+- **Path handling hardened (Windows included)**: `is_safe_path` compares
+  resolved path components case-insensitively (`realpath` + `normcase`
+  + `commonpath`), refusing sibling-prefix folders, traversal, mixed-case
+  escapes and symlink/junction escapes; reserved device names with
+  trailing spaces or dots are neutralized; upload staging names are
+  checked against pre-existing links; `/api/files` hides links pointing
+  outside the share folder.
+- **Resource limits**: the per-IP rate-limiter map is bounded (4096 IPs,
+  stale entries pruned), the server caps concurrent connections (96),
+  malformed `Content-Length` headers answer 400, chunked uploads check
+  the global quota before staging, and remote (phone) uploads reserve
+  their body against the quota and reject slices past their announced
+  total.
+- **Atomic persistence**: `config.json`, `session.json`, `devices.json`
+  and `remote.json` are written through a temporary file replaced
+  atomically; the temporary copy is removed on failure and files holding
+  secrets are created with `0600` permissions.
+- **Desktop (Tauri) hardening**: engine calls use
+  `https://127.0.0.1` with the local CA pinned (system roots disabled,
+  no proxy); update metadata is bound to the checked release (tag,
+  digest, HTTPS asset URL); external links use direct OS launch instead
+  of `cmd /C start`; file open/rename/delete/put-back are restricted to
+  configured folders with validated child names; config keys and values
+  are allowlisted; a Content Security Policy is enforced in the webview.
+- **Dependencies**: Vite 6.4.4 -> 6.4.6 and semver 6.3.1 -> 6.3.2
+  (npm audit: 0 vulnerabilities); Pillow floor raised to 13.0.0 for the
+  bundled installer/tarball wheels (pip-audit: older 12.x releases carry
+  published image-decoder advisories; one ImageMath advisory remains
+  unfixed upstream in 13.0.0, in a code path OpenDrop never calls).
+
+### Tests
+
+- Regression tests added for every confirmed finding (authentication
+  isolation, path validation, quota enforcement, connection/rate-limiter
+  caps, atomic writes, desktop path/URL/config checks).
+
 ## [1.1.1] - 2026-12-21
 
 ### Fixed
