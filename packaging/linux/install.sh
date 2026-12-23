@@ -40,14 +40,14 @@ for item in OpenDrop src web pyproject.toml requirements.txt wheels; do
     fi
 done
 
-# --- Python 3.10+
+# --- Python 3.11+
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
     echo "Error: $PYTHON not found." >&2
-    echo "Install Python 3.10+:  sudo apt install python3 python3-venv" >&2
+    echo "Install Python 3.11+:  sudo apt install python3 python3-venv" >&2
     exit 1
 fi
-if ! "$PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3,10) else 1)'; then
-    echo "Error: $PYTHON is too old (Python 3.10+ is required)." >&2
+if ! "$PYTHON" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3,11) else 1)'; then
+    echo "Error: $PYTHON is too old (Python 3.11+ is required)." >&2
     exit 1
 fi
 

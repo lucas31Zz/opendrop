@@ -5,7 +5,7 @@ submit a fix or a feature.
 
 ## Prerequisites
 
-- Python **3.10+** (developed and tested on 3.12)
+- Python **3.11+** (developed and tested on 3.12)
 - **Node 20+** and **Rust** (via [rustup](https://rustup.rs)) if you touch
   the desktop app (Tauri 2 + React, Windows or Linux); on Linux the
   runtime packages too: `libwebkit2gtk-4.1-0 libayatana-appindicator3-1`

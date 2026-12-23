@@ -64,6 +64,9 @@ Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
   bundled installer/tarball wheels (pip-audit: older 12.x releases carry
   published image-decoder advisories; one ImageMath advisory remains
   unfixed upstream in 13.0.0, in a code path OpenDrop never calls).
+  Pillow 13.0.0 requires Python 3.11+, so **Python 3.11+ is now the
+  minimum** (3.10 reached end of life in October 2026); CI, installers
+  and offline wheels cover 3.11 through 3.15.
 
 ### Tests
 

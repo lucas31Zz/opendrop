@@ -8,7 +8,7 @@
 [![Tests](https://github.com/lucas31Zz/opendrop/actions/workflows/tests.yml/badge.svg)](https://github.com/lucas31Zz/opendrop/actions/workflows/tests.yml)
 [![Latest release](https://img.shields.io/github/v/release/lucas31Zz/opendrop)](https://github.com/lucas31Zz/opendrop/releases/latest)
 [![MIT License](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![Windows](https://img.shields.io/badge/bureau-Windows%20%2B%20Linux-lightgrey.svg)](desktop/src-tauri/tauri.conf.json)
 [![Linux](https://img.shields.io/badge/platform-Linux-lightgrey.svg)](.github/workflows/tests.yml)
 [![Discord](https://img.shields.io/badge/Discord-server-5865F2?logo=discord&logoColor=white)](https://discord.gg/vREBPZuvhV)
@@ -163,7 +163,7 @@ destination folders:
 
 ## Requirements
 
-- Python **3.10+** (developed and tested on 3.12) — Windows **or Linux**
+- Python **3.11+** (developed and tested on 3.12) - Windows **or Linux**
   (tests run in CI on both); required at runtime by the desktop app too
 - Only needed to build the desktop app from source: **Node 20+** and
   **Rust** (install it with [rustup](https://rustup.rs)) — no .NET
@@ -198,7 +198,7 @@ ships no file):
 2. Choose the installer language, the application language (English or
    French, English by default), then confirm the install into
    `C:\Program Files (x86)\OpenDrop`.
-3. Python **3.10+** must already be present (check *Add python.exe to
+3. Python **3.11+** must already be present (check *Add python.exe to
    PATH*): the installer sets up the dependencies in a local `venv` from
    the bundled wheels, with no network access.
 
@@ -210,7 +210,7 @@ folders** (received and shared files are left exactly as they are).
 
 ### Linux: tarball
 
-Requirements: `sudo apt install python3 python3-venv` (Python 3.10+), plus
+Requirements: `sudo apt install python3 python3-venv` (Python 3.11+), plus
 the desktop runtime libraries
 `libwebkit2gtk-4.1-0 libayatana-appindicator3-1`.
 
@@ -233,7 +233,7 @@ received and shared files themselves stay in `~/Downloads/OpenDrop`.
 ### Portable version
 
 Unzip the archive and run `OpenDrop.exe` (Windows) or `./OpenDrop` (Linux).
-The app needs Python 3.10+ and the dependencies:
+The app needs Python 3.11+ and the dependencies:
 
 ```powershell
 pip install -r requirements.txt     # or reuse the venv from an install
@@ -457,7 +457,7 @@ one once again.
 | No update is offered | Only releases tagged `vX.Y.Z` are offered (never a draft or pre-release), GitHub must be reachable, and *Skip this version* silences that version only |
 | A second window opens instead of the running one | The single-instance signal failed; the second instance runs anyway as a fallback. Close one of them |
 | The QR code never opens | Open the printed `https://<ip>:<port>` URL by hand (`xdg-open`/`startfile` may be missing) |
-| The installer says Python is missing | Install Python 3.10+ from python.org, check *Add python.exe to PATH*, run the setup again |
+| The installer says Python is missing | Install Python 3.11+ from python.org, check *Add python.exe to PATH*, run the setup again |
 | A file you expected is not listed | The *Download* tab lists the **Share** folder only: drop the file into it (or use *Add* in the desktop app) |
 
 ---
@@ -528,7 +528,7 @@ code.
   the byte count the server actually committed (3 attempts, idempotent)
   - but closing the tab mid-transfer drops it, the next send starts
   over (the `beforeunload` guard is there to ask first).
-- **Windows installer**: Python 3.10+ must already be installed (the
+- **Windows installer**: Python 3.11+ must already be installed (the
   installer only ships the wheels).
 - **Per-IP rate limits** (5 unlock attempts/minute) and the optional
   global receive quota.
@@ -540,7 +540,7 @@ code.
 Homegrown test suites (no external framework), run from the repo root:
 
 ```powershell
-python -m tests.test_security     # 50/50 - tokens, paths, origin, writes, logs, desktop hardening
+python -m tests.test_security     # 61/61 - tokens, paths, origin, writes, logs, desktop hardening
 python -m tests.test_routes       # 50/50 - route truth table
 python -m tests.test_paths        # 41/41 - no absolute paths in responses
 python -m tests.test_quota        # 40/40 - quota, simultaneous reservations, 507
@@ -549,17 +549,17 @@ python -m tests.test_tls          # 29/29 - local CA + signed leaf, /ca.crt, ren
 python -m tests.test_server       # 42/42 - general routes, theme fallback, port in use, TIME_WAIT probe, upload idle window, chunked-upload staging
 python -m tests.test_beta         # 62/62 - full run-through
 python -m tests.test_beta --large # 74/74 - file batches, traversal attempts
-python -m tests.test_devices      # 84/84 - device pairing token, reset, atomic registry
+python -m tests.test_devices      # 109/109 - device pairing token, reset, atomic registry
 python -m tests.test_zip_web      # 47/47 - ZIP64, password zips, browser zip engine
 python -m tests.test_e2e          # 22/22 - multi-browser upload flows
-python -m tests.test_remote       # 243/243 - remote code/sessions, destinations, screenshots, uploads, live stream, log redaction
+python -m tests.test_remote       # 276/276 - remote code/sessions, destinations, screenshots, uploads, live stream, log redaction
 ```
 
 Before building, close the desktop app: a running `OpenDrop.exe` blocks
 `npm run tauri build`.
 
 The same suites (without `--large`) run in continuous integration on
-Windows and Linux, Python 3.10 and 3.12.
+Windows and Linux, Python 3.11, 3.12 and 3.15.
 
 ---
 

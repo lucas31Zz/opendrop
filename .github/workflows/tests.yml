@@ -16,7 +16,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         # floor, the developed version, and the newest the offline
         # installers ship ABI wheels for (release.yml / build-tarball.sh)
-        python: ["3.10", "3.12", "3.15"]
+        python: ["3.11", "3.12", "3.15"]
     steps:
       - uses: actions/checkout@v7
 

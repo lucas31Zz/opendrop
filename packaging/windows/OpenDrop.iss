@@ -185,7 +185,7 @@ begin
       if ResultCode = 1 then
       begin
         if not WizardSilent then
-          MsgBox('Python 3.10+ is required to run OpenDrop.'#13#10#13#10 +
+          MsgBox('Python 3.11+ is required to run OpenDrop.'#13#10#13#10 +
                  '1. Install Python from https://www.python.org/downloads/'#13#10 +
                  '   (check "Add python.exe to PATH").'#13#10 +
                  '2. Run this setup again.'#13#10#13#10 +

@@ -4,7 +4,7 @@
 #
 # Exit codes:
 #   0 = success
-#   1 = Python 3.10+ not found
+#   1 = Python 3.11+ not found
 #   2 = venv creation or pip failed
 
 param(
@@ -37,7 +37,7 @@ if (-not $py) { exit 1 }
 $pyExe = $py.Exe
 $pyArgs = $py.Args
 
-# Minimum version: 3.10
+# Minimum version: 3.11
 try {
     $ver = (& $pyExe @pyArgs -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null |
             Select-Object -First 1)
@@ -49,7 +49,7 @@ if ($parts.Count -lt 2) { exit 1 }
 $major = 0; $minor = 0
 [void][int]::TryParse($parts[0], [ref]$major)
 [void][int]::TryParse($parts[1], [ref]$minor)
-if ($major -lt 3 -or ($major -eq 3 -and $minor -lt 10)) { exit 1 }
+if ($major -lt 3 -or ($major -eq 3 -and $minor -lt 11)) { exit 1 }
 
 # Local venv in the install folder (writing requires admin, which we are).
 $venvPython = Join-Path $VenvDir "Scripts\python.exe"
