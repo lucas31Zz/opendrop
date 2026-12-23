@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 
+from opendrop.security.fileutil import atomic_write_text
 from opendrop.themes import DEFAULT_THEME
 
 
@@ -74,16 +75,8 @@ def save_config(config: dict, directory: str | Path | None = None) -> None:
     config_dir = Path(directory) if directory is not None else get_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_dir / CONFIG_FILE
-    # Atomic replace: an interrupted write must not corrupt the settings
-    # file (which would silently reset the receive/share folders).
-    tmp = config_path.with_name(config_path.name + ".tmp")
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=2)
-        os.replace(tmp, config_path)
-    except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
+    # Atomic replace through an exclusive unpredictable temp file: an
+    # interrupted write must not corrupt the settings file (which would
+    # silently reset the receive/share folders), and a pre-planted
+    # `config.json.tmp` can neither capture nor redirect the write.
+    atomic_write_text(config_path, json.dumps(config, indent=2), mode=0o600)

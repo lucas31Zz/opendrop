@@ -244,19 +244,25 @@ def test_sessions():
     config_module.save_config({"download_directory": "D1",
                                "share_directory": "S1"}, state_dir)
     real_dump = config_module.json.dump
+    real_dumps = config_module.json.dumps
 
     def _failing_dump(obj, fh, **kwargs):
         fh.write('{"partial":')
         raise OSError("simulated disk full")
 
+    def _failing_dumps(obj, *args, **kwargs):
+        raise OSError("simulated disk full")
+
     config_module.json.dump = _failing_dump
+    config_module.json.dumps = _failing_dumps
     try:
         save_session_state("NEWTOKEN", "XYZ789", directory=state_dir)
         r.check("Failed session save keeps previous state",
                 load_session_state(directory=state_dir)
                 == {"token": "TOKENPERSISTANT", "code": "ABC234"})
         r.check("Failed session save removes temp file",
-                not os.path.exists(os.path.join(state_dir, "session.json.tmp")))
+                not os.path.exists(os.path.join(state_dir, "session.json.tmp"))
+                and not [f for f in os.listdir(state_dir) if f.endswith(".tmp")])
         try:
             config_module.save_config({"download_directory": "D2",
                                        "share_directory": "S2"}, state_dir)
@@ -268,9 +274,11 @@ def test_sessions():
                 raised and cfg.get("download_directory") == "D1"
                 and cfg.get("share_directory") == "S1", cfg)
         r.check("Failed config save removes temp file",
-                not os.path.exists(os.path.join(state_dir, "config.json.tmp")))
+                not os.path.exists(os.path.join(state_dir, "config.json.tmp"))
+                and not [f for f in os.listdir(state_dir) if f.endswith(".tmp")])
     finally:
         config_module.json.dump = real_dump
+        config_module.json.dumps = real_dumps
 
     with open(os.path.join(state_dir, "session.json"), "w") as f:
         f.write("{corrompu")

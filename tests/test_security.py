@@ -8,7 +8,9 @@ import shutil
 import sys
 import tempfile
 import time
+from unittest import mock
 import urllib.request
+import urllib.parse
 import urllib.error
 import threading
 
@@ -112,6 +114,16 @@ def test_security():
         r.check("Content-Security-Policy locks script-src to self",
                 "script-src 'self'" in csp and "default-src 'self'" in csp
                 and "frame-ancestors 'none'" in csp, csp)
+        qr_resp = urlopen(_url(port, "/qr", token))
+        qr_data = qr_resp.read()
+        qr_csp = qr_resp.headers.get("Content-Security-Policy", "")
+        r.check("GET /qr carries the security headers",
+                qr_resp.status == 200 and qr_data[:8] == b"\x89PNG\r\n\x1a\n"
+                and qr_resp.headers.get("X-Content-Type-Options") == "nosniff"
+                and qr_resp.headers.get("X-Frame-Options") == "DENY"
+                and "no-store" in qr_resp.headers.get("Cache-Control", "")
+                and "frame-ancestors 'none'" in qr_csp,
+                (qr_resp.status, dict(qr_resp.headers)))
     except Exception as e:
         r.check("Security headers", False, str(e))
 
@@ -129,6 +141,94 @@ def test_security():
                 resp.status)
     except Exception as e:
         r.check("Malformed Content-Length rejected (400)", False, str(e))
+
+    # Oversized digit strings must be 400 too, not Python's int-str limit
+    # turning into a 500 (or blocking on conversion).
+    try:
+        conn = http.client.HTTPSConnection(ip, port, context=SSL_CONTEXT, timeout=20)
+        conn.putrequest("POST", f"/api/upload?token={token}")
+        conn.putheader("Content-Type", "multipart/form-data; boundary=X")
+        conn.putheader("Content-Length", "9" * 30)
+        conn.endheaders()
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        r.check("Oversized Content-Length rejected (400)", resp.status == 400,
+                resp.status)
+    except Exception as e:
+        r.check("Oversized Content-Length rejected (400)", False, str(e))
+
+    # Long/malformed non-negative query integers on the upload route.
+    for label, qs in (
+        ("long offset", "&offset=" + "9" * 30),
+        ("negative offset", "&offset=-1"),
+        ("long total", "&offset=0&total=" + "9" * 30),
+        ("non-ascii digits", "&offset=" + urllib.parse.quote("١٢٣")),
+    ):
+        try:
+            limiter_upload.reset()
+            body = (b"--X\r\n"
+                    b'Content-Disposition: form-data; name="file"; filename="x.txt"\r\n'
+                    b"Content-Type: text/plain\r\n\r\nhello\r\n--X--\r\n")
+            req = urllib.request.Request(
+                _url(port, "/api/upload", token)
+                + "&upload=deadbeef&name=" + urllib.parse.quote("paramtest.txt")
+                + "&last=1" + qs,
+                data=body,
+                headers={"Content-Type": "multipart/form-data; boundary=X"},
+                method="POST",
+            )
+            urlopen(req)
+            r.check(f"Malformed query {label} rejected (400)", False, "accepted")
+        except urllib.error.HTTPError as e:
+            r.check(f"Malformed query {label} rejected (400)", e.code == 400,
+                    f"{e.code} {e.read()[:100]}")
+        except Exception as e:
+            r.check(f"Malformed query {label} rejected (400)", False, repr(e))
+
+    # Atomic secret/config writes use an exclusive unpredictable temp file
+    # and leave nothing behind (audit 1.2).
+    try:
+        from opendrop.security import fileutil
+        fd_dir = os.path.join(_WORKSPACE, "atomic_write_test")
+        os.makedirs(fd_dir, exist_ok=True)
+        fd_target = os.path.join(fd_dir, "secret.json")
+        fd_planted = fd_target + ".tmp"
+        with open(fd_planted, "w", encoding="utf-8") as f:
+            f.write("planted")
+        fileutil.atomic_write_text(fd_target, '{"a": 1}', mode=0o600)
+        with open(fd_target, encoding="utf-8") as f:
+            fd_read = f.read()
+        with open(fd_planted, encoding="utf-8") as f:
+            fd_planted_read = f.read()
+        names_before_fail = sorted(os.listdir(fd_dir))
+        r.check("atomic_write_text writes exact content",
+                fd_read == '{"a": 1}', fd_read)
+        r.check("atomic_write_text ignores pre-planted predictable .tmp",
+                fd_planted_read == "planted", fd_planted_read)
+        r.check("atomic_write_text leaves no temp files",
+                names_before_fail == ["secret.json", "secret.json.tmp"],
+                names_before_fail)
+        if os.name != "nt":
+            r.check("atomic_write_text applies private mode",
+                    (os.stat(fd_target).st_mode & 0o077) == 0,
+                    oct(os.stat(fd_target).st_mode))
+        with mock.patch("opendrop.security.fileutil.os.replace",
+                        side_effect=OSError("disk full")):
+            try:
+                fileutil.atomic_write_text(fd_target, '{"a": 2}', mode=0o600)
+                raised = False
+            except OSError:
+                raised = True
+        with open(fd_target, encoding="utf-8") as f:
+            fd_after_fail = f.read()
+        r.check("failed atomic replace raises and keeps old content",
+                raised and fd_after_fail == '{"a": 1}', fd_after_fail)
+        r.check("failed atomic replace cleans its temp file",
+                sorted(os.listdir(fd_dir))
+                == ["secret.json", "secret.json.tmp"], os.listdir(fd_dir))
+    except Exception as e:
+        r.check("Atomic write helper checks", False, repr(e))
 
     # --- Path validation unit tests (audit 1.2) --------------------------
     try:
@@ -349,7 +449,7 @@ def test_security():
     # Simulates a full disk on the very last block: closing fails even
     # though the whole body was read. Without handling, the server would
     # answer 200 with a hash covering a file truncated on disk.
-    real_open = open
+    real_fdopen = multipart_mod.os.fdopen
 
     class _FlakyFile:
         def __init__(self, fh):
@@ -367,12 +467,15 @@ def test_security():
             finally:
                 raise OSError(28, "No space left on device")
 
-    def _patched_open(path, mode="r", *args, **kwargs):
-        if mode == "xb":
-            return _FlakyFile(real_open(path, mode, *args, **kwargs))
-        return real_open(path, mode, *args, **kwargs)
+    def _patched_fdopen(fd, mode="r", *args, **kwargs):
+        fh = real_fdopen(fd, mode, *args, **kwargs)
+        # Destination files are opened "wb" (staging uses "w+b"/"r+b"):
+        # failing their close simulates a full disk on the final flush.
+        if mode == "wb":
+            return _FlakyFile(fh)
+        return fh
 
-    multipart_mod.open = _patched_open
+    multipart_mod.os.fdopen = _patched_fdopen
     limiter_upload.reset()
     try:
         try:
@@ -389,7 +492,7 @@ def test_security():
         except Exception as e:
             r.check("Final flush failure -> 507", False, str(e))
     finally:
-        del multipart_mod.open
+        multipart_mod.os.fdopen = real_fdopen
 
     # --- Server logs contain neither token nor code ----------
     buf = io.StringIO()

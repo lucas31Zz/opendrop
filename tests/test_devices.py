@@ -8,7 +8,9 @@ from unittest import mock
 
 from tests.conftest import (TestResult, _start_server, urlopen, _url,
                             SSL_CONTEXT, ip)
-from opendrop.security.devices import DeviceRegistry, parse_user_agent
+from opendrop.security.devices import (MAX_DEVICES, MAX_DID_LEN,
+                                       MAX_REVOKED, MAX_UA_LEN,
+                                       DeviceRegistry, parse_user_agent)
 from opendrop.server.rate_limit import limiter_session
 from opendrop.server.server import _redact_secrets
 
@@ -77,6 +79,84 @@ def test_registry_core():
     r.check("failed devices.json replace removes its temp file",
             not os.path.exists(path + ".tmp"))
 
+    # --- Registry hardening (audit 1.2): bounds, sanitization, no rewrite --
+    oversized_dir = tempfile.mkdtemp(prefix="od_reg_bounds_")
+    oversized_path = os.path.join(oversized_dir, "devices.json")
+    with open(oversized_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "device_token": "tok-bounds",
+            "devices": {
+                f"10.0.0.{i}": {
+                    "ua": "U" * (MAX_UA_LEN + 50),
+                    "did": "D" * (MAX_DID_LEN + 50),
+                    "share_info": True,
+                    "added_at": f"2026-01-01T00:00:{i:02d}",
+                }
+                for i in range(MAX_DEVICES + 10)
+            },
+            "revoked": [{"ip": f"192.0.2.{i}", "did": "R" * (MAX_DID_LEN + 9)}
+                        for i in range(MAX_REVOKED + 10)] + [{"bad": 1}],
+        }, f)
+    loaded = DeviceRegistry(oversized_dir)
+    recs = loaded.list_devices()
+    r.check("load caps oversized devices registry", len(recs) == MAX_DEVICES,
+            len(recs))
+    r.check("load truncates oversized UA/DID fields",
+            all(len(x["ua"]) <= MAX_UA_LEN
+                and len(x["did"]) <= MAX_DID_LEN for x in recs))
+    r.check("loaded registry keeps newest records",
+            not loaded.is_registered("10.0.0.0")
+            and loaded.is_registered(f"10.0.0.{MAX_DEVICES + 9}"))
+    r.check("load caps and sanitizes tombstones",
+            len(loaded._revoked) == MAX_REVOKED
+            and all(len(x["did"]) <= MAX_DID_LEN for x in loaded._revoked))
+    # Registered DID lookup and pristine detection gate token self-heal.
+    r.check("known_did finds a loaded identity only when non-empty",
+            loaded.known_did(recs[-1]["did"]) is True
+            and loaded.known_did("") is False
+            and loaded.known_did("UNKNOWN") is False)
+    r.check("loaded registry with devices/tombstones is not pristine",
+            loaded.is_pristine() is False)
+
+    bounded_dir = tempfile.mkdtemp(prefix="od_reg_bounded_")
+    bounded = DeviceRegistry(bounded_dir)
+    r.check("fresh empty registry is pristine", bounded.is_pristine() is True)
+    bounded.register("10.1.0.1", ua="u" * 5000, did="d" * 5000)
+    rec_b = bounded.get("10.1.0.1")
+    r.check("register truncates oversized UA/DID",
+            len(rec_b["ua"]) <= MAX_UA_LEN
+            and len(rec_b["did"]) <= MAX_DID_LEN)
+    for i in range(MAX_DEVICES + 10):
+        bounded.register(f"10.1.1.{i}", did=f"did-{i}")
+    r.check("register caps the live device count", len(bounded.list_devices())
+            == MAX_DEVICES, len(bounded.list_devices()))
+    for i in range(MAX_REVOKED + 10):
+        bounded.revoke(f"10.2.1.{i}", f"rev-{i}")
+    r.check("revoke caps/dedupes tombstones", len(bounded._revoked)
+            == MAX_REVOKED, len(bounded._revoked))
+
+    # Unchanged re-proofs (every authenticated request) must not rewrite
+    # devices.json: compare raw bytes before/after.
+    bounded.save()
+    before = open(os.path.join(bounded_dir, "devices.json"), "rb").read()
+    same_ip = bounded.list_devices()[-1]["ip"]
+    same_rec = bounded.get(same_ip)
+    bounded.register(same_ip, ua=same_rec["ua"], did=same_rec["did"])
+    bounded.set_share_info(same_ip, same_rec["share_info"])
+    after = open(os.path.join(bounded_dir, "devices.json"), "rb").read()
+    r.check("unchanged register/prefs leaves devices.json byte-identical",
+            before == after)
+    for dpath in (oversized_dir, bounded_dir):
+        for name in os.listdir(dpath):
+            try:
+                os.remove(os.path.join(dpath, name))
+            except OSError:
+                pass
+        try:
+            os.rmdir(dpath)
+        except OSError:
+            pass
+
     r.check("parse UA: iPhone/Safari",
             parse_user_agent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
                              "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
@@ -86,11 +166,11 @@ def test_registry_core():
             parse_user_agent("") == {"device": "", "browser": "", "os": ""})
 
 
-def _get(port, path):
+def _get(port, path, headers=None):
     # Local http.client GET (no cross-suite import from tests.test_routes).
     conn = http.client.HTTPSConnection(ip, port, context=SSL_CONTEXT, timeout=15)
     try:
-        conn.request("GET", path)
+        conn.request("GET", path, headers=headers or {})
         resp = conn.getresponse()
         return resp.status, dict(resp.getheaders()), resp.read()
     finally:
@@ -180,6 +260,15 @@ def test_pair_status_prefs():
         status, _, body = _post(port, "/api/device/prefs?share_info=1")
         r.check("prefs from unregistered IP = 403", status == 403, status)
 
+        # The desktop holds the pairing window open while its QR/link is
+        # displayed; without it even a valid device token is refused.
+        status, _, _ = _post(port, "/api/device/pair?device="
+                             + server.devices.token + "&share_info=1&did=DID-A")
+        r.check("pair with valid token but closed window = 403", status == 403, status)
+        r.check("pair closed window registered nothing",
+                not server.devices.is_registered("127.0.0.1"))
+        status, _, _ = _post(port, "/api/device/pairing?token=" + token)
+        r.check("POST /api/device/pairing opens the window", status == 200, status)
         status, _, body = _post(port, "/api/device/pair?device="
                                 + server.devices.token + "&share_info=1&did=DID-A")
         data = json.loads(body)
@@ -292,6 +381,28 @@ def test_desktop_endpoints():
                 status == 403, status)
         r.check("dissociate sticks: no heal re-registered the IP",
                 not server.devices.is_registered("127.0.0.1"))
+        # A closed pairing window refuses even the right device token and
+        # must not clear the Disconnect tombstone.
+        status, _, _ = _post(port, "/api/device/pair?device=" + tok_before
+                             + "&did=D1")
+        r.check("pair with closed window after dissociate = 403",
+                status == 403, status)
+        r.check("closed-window pair keeps tombstone and leaves registry empty",
+                server.devices.is_revoked("127.0.0.1", "D1")
+                and not server.devices.is_registered("127.0.0.1"))
+        # A self-heal attempt from another IP with a fresh DID is refused
+        # while the tombstone exists (not pristine, not a known DID).
+        server.trust_proxy = True
+        status, _, _ = _get(port, "/api/quota?device=" + tok_before + "&did=NEWDID",
+                            headers={"X-Forwarded-For": "10.9.9.9"})
+        r.check("dissociate sticks: new IP + new DID cannot self-heal",
+                status == 403 and not server.devices.is_registered("10.9.9.9"),
+                status)
+        r.check("refused self-heal keeps the tombstone",
+                server.devices.is_revoked("127.0.0.1", "D1"))
+        server.trust_proxy = False
+        status, _, _ = _post(port, "/api/device/pairing?token=" + token)
+        r.check("re-pair needs the pairing window open", status == 200, status)
         status, _, body = _post(port, "/api/device/pair?device=" + tok_before
                                 + "&did=D1")
         r.check("explicit re-pair after dissociate = 200, record back",
@@ -303,6 +414,7 @@ def test_desktop_endpoints():
         r.check("after re-pair: the stored device token heals again",
                 status == 200, status)
     finally:
+        limiter_session.reset()
         server.shutdown(); server.server_close()
 
     # Dissociate auth without the desktop's main token.
@@ -323,7 +435,57 @@ def test_desktop_endpoints():
                 status == 200 and not server2.devices.is_registered("127.0.0.1"),
                 status)
     finally:
+        limiter_session.reset()
         server2.shutdown(); server2.server_close()
+
+
+def test_device_heal_bounds():
+    print("--- Device token heal bounds / proxy abuse ---\n")
+    server, port, token = _start_server()
+    try:
+        server.trust_proxy = True
+        server.devices.register("10.0.0.1", ua="", did="MOVE")
+        tok = server.devices.token
+        status, _, _ = _get(port, "/api/quota?device=" + tok + "&did=MOVE",
+                            headers={"X-Forwarded-For": "10.0.0.2"})
+        r.check("known did at a moved IP heals (DHCP move)",
+                status == 200 and server.devices.is_registered("10.0.0.2")
+                and not server.devices.is_registered("10.0.0.1"), status)
+
+        dev_path = os.path.join(server.config_dir, "devices.json")
+        with open(dev_path, "rb") as f:
+            before = f.read()
+        statuses = []
+        for _ in range(4):
+            st, _, _ = _get(port, "/api/quota?device=" + tok + "&did=MOVE",
+                            headers={"X-Forwarded-For": "10.0.0.2"})
+            statuses.append(st)
+        with open(dev_path, "rb") as f:
+            after = f.read()
+        r.check("repeated device-auth requests answer 200",
+                statuses == [200, 200, 200, 200], statuses)
+        r.check("repeated device-auth requests leave devices.json unchanged",
+                before == after)
+
+        status, _, _ = _get(port, "/api/quota?device=" + tok + "&did=BRANDNEW",
+                            headers={"X-Forwarded-For": "10.0.0.99"})
+        r.check("token alone cannot self-pair a brand-new did",
+                status == 403 and not server.devices.is_registered("10.0.0.99"),
+                status)
+
+        spoof_statuses = []
+        for i in range(3, 63):
+            st, _, _ = _get(port, "/api/quota?device=" + tok + "&did=MOVE",
+                            headers={"X-Forwarded-For": f"10.0.0.{i}"})
+            spoof_statuses.append(st)
+        r.check("60 spoofed XFF moves all accepted as known did",
+                spoof_statuses == [200] * 60, spoof_statuses[:5])
+        r.check("spoofed XFF entries do not grow the registry",
+                len(server.devices.list_devices()) == 1
+                and server.devices.is_registered("10.0.0.62"),
+                [d["ip"] for d in server.devices.list_devices()])
+    finally:
+        server.shutdown(); server.server_close()
 
 
 def test_reset(r):
@@ -422,6 +584,7 @@ def test_devices():
     test_auth_heal()
     test_pair_status_prefs()
     test_desktop_endpoints()
+    test_device_heal_bounds()
     test_reset(r)
     test_settings()
     return r.summary()

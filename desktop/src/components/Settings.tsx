@@ -195,6 +195,9 @@ export function Settings({
 
   // Devices tab: token, pair card and the registered rows, refreshed
   // every 3 s while the tab is open (LoadDevicesAsync's 3 s tick).
+  // get_devices also asks the engine to hold its 60 s pairing window
+  // open, so pairing (and re-pairing after Disconnect) works only while
+  // this tab / its QR code is actually displayed.
   const [deviceToken, setDeviceToken] = useState("");
   const [pairLink, setPairLink] = useState("");
   const [pairQr, setPairQr] = useState("");

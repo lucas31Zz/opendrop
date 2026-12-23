@@ -19,9 +19,26 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from opendrop.config.config import get_config_dir
+from opendrop.security.fileutil import atomic_write_text
 from opendrop.security.tokens import generate_token
 
 DEVICE_FILE = "devices.json"
+# Bounds on the persisted registry: a paired client sends the device token
+# on every request, and behind a trusted proxy each distinct X-Forwarded-For
+# used to add another record. The registry now stays bounded both in entry
+# count and in field size.
+MAX_DEVICES = 64
+MAX_REVOKED = 256
+MAX_UA_LEN = 256
+MAX_DID_LEN = 128
+
+
+def _clean_ua(value: object) -> str:
+    return str(value or "")[:MAX_UA_LEN]
+
+
+def _clean_did(value: object) -> str:
+    return str(value or "")[:MAX_DID_LEN]
 
 
 def parse_user_agent(ua: str) -> dict:
@@ -96,14 +113,25 @@ class DeviceRegistry:
             self._token = token
         devices = data.get("devices")
         if isinstance(devices, dict):
-            self._devices = {ip: rec for ip, rec in devices.items()
-                             if isinstance(rec, dict)}
+            items = [(ip, rec) for ip, rec in devices.items()
+                     if isinstance(ip, str) and isinstance(rec, dict)]
+            # Keep the newest MAX_DEVICES records from an oversized file.
+            for ip, rec in items[-MAX_DEVICES:]:
+                self._devices[ip[:64]] = {
+                    "ua": _clean_ua(rec.get("ua", "")),
+                    "did": _clean_did(rec.get("did", "")),
+                    "share_info": bool(rec.get("share_info", False)),
+                    "added_at": rec.get("added_at", ""),
+                }
         revoked = data.get("revoked")
         if isinstance(revoked, list):
             # Older files have no tombstones at all; a malformed entry
             # is dropped, never a reason to refuse the whole file.
-            self._revoked = [r for r in revoked
-                             if isinstance(r, dict) and r.get("ip")]
+            self._revoked = [
+                {"ip": str(r.get("ip"))[:64], "did": _clean_did(r.get("did", ""))}
+                for r in revoked
+                if isinstance(r, dict) and r.get("ip")
+            ][-MAX_REVOKED:]
 
     def save(self) -> None:
         """Write state to disk (utf-8, indent 2), atomically."""
@@ -113,24 +141,18 @@ class DeviceRegistry:
     def _save_locked(self) -> None:
         if not self._token:
             self._token = generate_token()
-        tmp = self._path.with_name(self._path.name + ".tmp")
+        # The pairing token is a secret, like session.json's token: write
+        # through an exclusive, unpredictable temp file already in 0600.
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"device_token": self._token,
-                           "devices": self._devices,
-                           "revoked": self._revoked}, f, indent=2)
-            # The pairing token is a secret, like session.json's token.
-            try:
-                os.chmod(tmp, 0o600)
-            except OSError:
-                pass
-            os.replace(tmp, self._path)
+            atomic_write_text(
+                self._path,
+                json.dumps({"device_token": self._token,
+                            "devices": self._devices,
+                            "revoked": self._revoked}, indent=2),
+                mode=0o600,
+            )
         except OSError:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
+            pass
 
     # --- token ----------------------------------------------------------
 
@@ -188,32 +210,54 @@ class DeviceRegistry:
 
     def register(self, ip: str, ua: str = "", did: str = "",
                  share_info: bool | None = None) -> None:
-        """Add or update the record for `ip`, then persist.
+        """Add or update the record for `ip`, then persist only if changed.
 
         A record holding the same non-empty `did` at another IP is
         removed first (a device keeps its identity when its IP changes).
         On update, `share_info=None` keeps the existing value; a new
         record gets False. `added_at` is set on create and kept on update.
         """
+        ua = _clean_ua(ua)
+        did = _clean_did(did)
         with self._lock:
+            changed = False
             if did:
                 for other in list(self._devices):
                     if other != ip and self._devices[other].get("did") == did:
                         del self._devices[other]
+                        changed = True
             rec = self._devices.get(ip)
             if rec is None:
+                if len(self._devices) >= MAX_DEVICES:
+                    oldest = min(
+                        self._devices,
+                        key=lambda k: str(self._devices[k].get("added_at", "")),
+                    )
+                    del self._devices[oldest]
                 self._devices[ip] = {
                     "ua": ua,
                     "did": did,
                     "share_info": False if share_info is None else bool(share_info),
                     "added_at": datetime.now(timezone.utc).isoformat(),
                 }
+                changed = True
             else:
-                rec["ua"] = ua
-                rec["did"] = did
+                if rec.get("ua") != ua:
+                    rec["ua"] = ua
+                    changed = True
+                if rec.get("did") != did:
+                    rec["did"] = did
+                    changed = True
                 if share_info is not None:
-                    rec["share_info"] = bool(share_info)
-            self._save_locked()
+                    wanted = bool(share_info)
+                    if bool(rec.get("share_info", False)) != wanted:
+                        rec["share_info"] = wanted
+                        changed = True
+            # Unchanged device-token requests (the common case: every
+            # authenticated request re-proves the token) must not rewrite
+            # devices.json on disk.
+            if changed:
+                self._save_locked()
 
     def set_share_info(self, ip: str, value: bool) -> bool:
         """Persist the user's share-info opt-in for `ip`.
@@ -224,8 +268,10 @@ class DeviceRegistry:
             rec = self._devices.get(ip)
             if rec is None:
                 return False
-            rec["share_info"] = bool(value)
-            self._save_locked()
+            value = bool(value)
+            if bool(rec.get("share_info", False)) != value:
+                rec["share_info"] = value
+                self._save_locked()
             return True
 
     def remove(self, ip: str) -> bool:
@@ -237,6 +283,20 @@ class DeviceRegistry:
             self._save_locked()
             return True
 
+    def known_did(self, did: str) -> bool:
+        """True when a registered device already owns this non-empty did."""
+        did = _clean_did(did)
+        if not did:
+            return False
+        with self._lock:
+            return any(rec.get("did") == did
+                       for rec in self._devices.values())
+
+    def is_pristine(self) -> bool:
+        """True when no device was ever paired and no tombstone exists."""
+        with self._lock:
+            return not self._devices and not self._revoked
+
     # --- revocation tombstones -----------------------------------------
 
     def revoke(self, ip: str, did: str = "") -> None:
@@ -246,21 +306,26 @@ class DeviceRegistry:
         browser stays out even when its DHCP lease (hence its ip)
         changes. Persisted; cleared by unrevoke() or rotate().
         """
+        did = _clean_did(did)
         with self._lock:
             if any(r.get("ip") == ip or (did and r.get("did") == did)
                    for r in self._revoked):
                 return  # this identity is already tombstoned
             self._revoked.append({"ip": ip, "did": did})
+            if len(self._revoked) > MAX_REVOKED:
+                self._revoked = self._revoked[-MAX_REVOKED:]
             self._save_locked()
 
     def is_revoked(self, ip: str, did: str = "") -> bool:
         """True when a tombstone matches this ip or this (non-empty) did."""
+        did = _clean_did(did)
         with self._lock:
             return any(r.get("ip") == ip or (did and r.get("did") == did)
                        for r in self._revoked)
 
     def unrevoke(self, ip: str, did: str = "") -> None:
         """Clear every tombstone matching this ip or did (explicit re-pair)."""
+        did = _clean_did(did)
         with self._lock:
             keep = [r for r in self._revoked
                     if not (r.get("ip") == ip or (did and r.get("did") == did))]

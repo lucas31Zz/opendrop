@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from opendrop.config.config import get_config_dir
+from opendrop.security.fileutil import atomic_write_text
 from opendrop.security.tokens import generate_token
 
 # Without O/0, I/1, L: readable by eye and easy to type on a phone.
@@ -94,25 +95,18 @@ class RemoteAccess:
         return code, rotated_at
 
     def _persist(self, code: str, rotated_at: float) -> None:
-        tmp = self._path.with_suffix(".json.tmp")
         try:
-            self._dir.mkdir(parents=True, exist_ok=True)
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"code": code, "rotated_at": rotated_at}, f, indent=2)
-            # The access code is a secret: keep the file private and leave
-            # no temporary copy behind when the replace fails.
-            try:
-                os.chmod(tmp, 0o600)
-            except OSError:
-                pass
-            os.replace(tmp, self._path)
+            # The access code is a secret: private mode before the atomic
+            # replace, through an exclusive, unpredictable temp file.
+            atomic_write_text(
+                self._path,
+                json.dumps({"code": code, "rotated_at": rotated_at}, indent=2),
+                mode=0o600,
+            )
         except OSError:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
             # A read-only config folder must not crash the engine: the code
             # still lives in memory for this run.
+            pass
 
     def validate_code(self, candidate: object) -> bool:
         normalized = normalize_remote_code(candidate)

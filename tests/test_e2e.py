@@ -122,6 +122,13 @@ def _device_token(port, token):
         return json.loads(resp.read())["device_token"]
 
 
+def _open_pairing(port, token):
+    """Desktop consent: hold the pairing window open (main token only)."""
+    with urlopen(_url(port, "/api/device/pairing", token), data=b"") as resp:
+        assert json.loads(resp.read()).get("success") is True, \
+            "pairing window refused"
+
+
 def _pair_context(context, port, token, page=None):
     """Pair a fresh browser context through the REAL #pair= overlay.
 
@@ -129,11 +136,13 @@ def _pair_context(context, port, token, page=None):
     identity in localStorage, exactly like a phone that scanned the QR
     code once. A fresh context has empty storage, so skipping this step
     would leave it locked: a bare registered IP is no longer accepted as
-    authentication.
+    authentication. The desktop opens the pairing window while it shows
+    the QR/link, so the test does the same via the main token.
     """
     if page is None:
         page = context.new_page()
     device = _device_token(port, token)
+    _open_pairing(port, token)
     # No ?token= on purpose: this is the locked phone flow.
     page.goto(f"https://{ip}:{port}/#pair={device}")
     page.fill("#pair-token", device)
@@ -838,18 +847,19 @@ def scenario_pair_link(page, server, port, token) -> None:
 
     Both v1.0.10 author reports ("Open in browser" and scanning the QR
     landed on the bare site) come from the same page logic: a browser
-    that paired before skipped the overlay outright, and no production
-    code ever opens the 60 s pairing window (the desktop's old Pair
-    button is gone), so the first 5 s quota tick closed whatever did
-    open. The link itself carries the pairing token - it IS the
-    desktop's consent - so the contract proved here from the outside:
+    that paired before skipped the overlay outright, and the first 5 s
+    quota tick closed whatever did open. The link itself carries the
+    pairing token - it IS the desktop's consent - so the contract proved
+    here from the outside:
       1) a paired browser reopening the link gets the overlay,
          pre-filled, and it SURVIVES the quota tick,
       2) closing it stays a "not now" (no tick reopens it),
       3) a desktop Disconnect sticks: the stored device token does not
          heal the device back in, the page lands on the lock screen,
-      4) an explicit re-pair is the amnesty - and restores the
-         registered loopback the following scenarios rely on.
+      4) an explicit re-pair (inside a desktop-opened pairing window,
+         as the Devices tab holds open while showing the QR) is the
+         amnesty - and restores the registered loopback the following
+         scenarios rely on.
     """
     device = _device_token(port, token)
 
@@ -859,6 +869,7 @@ def scenario_pair_link(page, server, port, token) -> None:
 
     # 1) pair through the real overlay: this context becomes exactly
     #    the "paired before" browser of the author's report.
+    _open_pairing(port, token)
     page.goto(f"https://{ip}:{port}/#pair={device}")
     page.wait_for_selector("#pair-screen", state="visible", timeout=15_000)
     page.fill("#pair-token", device)
@@ -867,8 +878,7 @@ def scenario_pair_link(page, server, port, token) -> None:
 
     # 2) the same browser opens the link again (a fresh document, like
     #    the desktop's button or a QR scan): overlay there, pre-filled,
-    #    and STILL there after a quota beat - no pairing window backs
-    #    it, the link is the consent.
+    #    and STILL there after a quota beat.
     page.goto("about:blank")
     page.goto(f"https://{ip}:{port}/#pair={device}")
     overlay = page.locator("#pair-screen")
@@ -898,6 +908,7 @@ def scenario_pair_link(page, server, port, token) -> None:
     # 5) an explicit re-pair is the amnesty: back in the registry, and
     #    the suite's shared loopback registered again for the next
     #    browser.
+    _open_pairing(port, token)
     page.goto("about:blank")
     page.goto(f"https://{ip}:{port}/#pair={device}")
     page.wait_for_selector("#pair-screen", state="visible", timeout=15_000)

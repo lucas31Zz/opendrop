@@ -1,4 +1,5 @@
 import html
+import ipaddress
 import json
 import os
 import platform
@@ -20,7 +21,8 @@ from opendrop.remote.screen import (STREAM_FPS, STREAM_HQ_JPEG_QUALITY,
                                     STREAM_MAX_WIDTH, ScreenCaptureUnavailable,
                                     ScreenNotFound, capture_monitor,
                                     iter_jpeg_frames, list_monitors)
-from opendrop.remote.uploads import MAX_DESTINATIONS, RemoteUploadStore
+from opendrop.remote.uploads import (MAX_DESTINATIONS, RemoteUploadStore,
+                                     UploadAccessError)
 from opendrop.security.devices import DeviceRegistry
 from opendrop.security.remote import RemoteAccess
 from opendrop.security.tokens import validate_token
@@ -259,18 +261,28 @@ def _log_received(safe_name: str, file_size: int, dest: Path) -> None:
         print(f"[OpenDrop] File received: {name_ascii} ({file_size} bytes) -> {dest_ascii}", flush=True)
 
 
+MAX_QUERY_INT_DIGITS = 18
+
+
+def _parse_nonneg_int(raw: str, label: str) -> int:
+    """Strict non-negative integer: ASCII digits only, bounded length.
+
+    ``int()`` on an attacker-controlled multi-thousand-digit string raises
+    ValueError (Python's int-str digit limit), turning a malformed request
+    into a 500. Rejecting the shape and length up-front keeps it a 400.
+    """
+    if (not raw or len(raw) > MAX_QUERY_INT_DIGITS or not raw.isascii()
+            or not raw.isdecimal()):
+        raise MultipartParseError(label)
+    return int(raw)
+
+
 def _int_param(query: dict, key: str, default: int) -> int:
     """One non-negative integer query param; malformed or negative is a 400."""
     raw = query.get(key, [""])[0]
     if raw == "":
         return default
-    try:
-        value = int(raw)
-    except ValueError:
-        raise MultipartParseError("Invalid upload parameter")
-    if value < 0:
-        raise MultipartParseError("Invalid upload parameter")
-    return value
+    return _parse_nonneg_int(raw, "Invalid upload parameter")
 
 
 def _content_length(headers) -> int:
@@ -278,7 +290,9 @@ def _content_length(headers) -> int:
 
     `int()` on an attacker-controlled header used to raise ValueError,
     which the generic handler turned into an internal error. Only ASCII
-    digits are accepted (no sign, spaces or duplicated values).
+    digits are accepted (no sign, spaces or duplicated values), and the
+    digit count is bounded so Python's int-str conversion limit can never
+    throw either.
     """
     raw = headers.get("Content-Length")
     if raw is None:
@@ -286,9 +300,13 @@ def _content_length(headers) -> int:
     raw = raw.strip()
     if not raw:
         return 0
-    if not raw.isascii() or not raw.isdecimal():
+    if (len(raw) > MAX_QUERY_INT_DIGITS or not raw.isascii()
+            or not raw.isdecimal()):
         raise MultipartParseError("Invalid Content-Length")
-    return int(raw)
+    try:
+        return int(raw)
+    except ValueError:
+        raise MultipartParseError("Invalid Content-Length") from None
 
 
 def _content_disposition(filename: str) -> str:
@@ -492,13 +510,16 @@ class OpenDropHandler(BaseHTTPRequestHandler):
     def _get_client_ip(self) -> str:
         # X-Forwarded-For is only honored behind a trusted proxy
         # (trust_proxy). Otherwise any LAN client could invent IPs and
-        # bypass the rate limiting.
+        # bypass the rate limiting. The forwarded value must be a real IP
+        # literal: arbitrary strings would become registry/tombstone keys.
         if getattr(self.server, "trust_proxy", False):
             forwarded = self.headers.get("X-Forwarded-For")
             if forwarded:
-                entries = [e.strip() for e in forwarded.split(",") if e.strip()]
-                if entries:
-                    return entries[-1]
+                last = forwarded.rsplit(",", 1)[-1].strip()
+                try:
+                    return str(ipaddress.ip_address(last))
+                except ValueError:
+                    pass
         return self.client_address[0]
 
     def _check_origin(self) -> None:
@@ -531,8 +552,22 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         if self._devices.is_revoked(ip, did):
             return False
         was_registered = self._devices.is_registered(ip)
+        # A device token proves an *existing* pairing (including a DHCP move
+        # with the same identity), never a brand-new identity. After a
+        # Disconnect, a browser holding the old token must not self-heal by
+        # changing its did or its IP: only a real re-pair (desktop-opened
+        # pairing window) or a reset may register it again. The pristine
+        # empty registry keeps the initial first-boot pairing flow working.
+        if not was_registered:
+            if self._devices.known_did(did):
+                pass  # moved IP for a known device: heal below
+            elif self._devices.is_pristine():
+                pass  # first device of a fresh registry
+            else:
+                return False
         # ua/did passed explicitly: register() with the defaults would
-        # wipe them on an existing record.
+        # wipe them on an existing record. It only writes devices.json
+        # when something actually changed.
         self._devices.register(ip,
                                ua=self.headers.get("User-Agent", ""),
                                did=did)
@@ -889,6 +924,7 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(img)))
+        self._send_security_headers()
         self.end_headers()
         self.wfile.write(img)
 
@@ -971,16 +1007,25 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         if not self._devices or not validate_token(device, self._devices.token):
             print(f"[OpenDrop] Rejected device pairing ({ip})", flush=True)
             raise TokenInvalidError("Invalid device token")
+        # Pairing is only allowed while the desktop explicitly holds a
+        # pairing window open (POST /api/device/pairing, main token only).
+        # The long-lived device token alone is not consent to register a
+        # device, and in particular cannot clear a Disconnect tombstone.
+        if time.time() >= getattr(self.server, "pairing_until", 0.0):
+            print(f"[OpenDrop] Rejected device pairing: no pairing window ({ip})",
+                  flush=True)
+            raise TokenInvalidError("Pairing window closed")
         share_info = query.get("share_info", ["0"])[0] == "1"
-        # An explicit pair is the amnesty: it clears any tombstone this
-        # ip/identity left behind at a previous Disconnect (the user is
-        # pairing this device again on purpose).
-        self._devices.unrevoke(ip, query.get("did", [""])[0])
+        # Inside an explicit pairing window the user is pairing this device
+        # again on purpose: clear any tombstone this ip/identity left behind
+        # at a previous Disconnect.
+        did = query.get("did", [""])[0]
+        self._devices.unrevoke(ip, did)
         # ua/did passed explicitly: register() with the defaults would
         # wipe them on an existing record.
         self._devices.register(ip,
                                ua=self.headers.get("User-Agent", ""),
-                               did=query.get("did", [""])[0],
+                               did=did,
                                share_info=share_info)
         print(f"[OpenDrop] Device paired: {ip}", flush=True)
         # A fresh session token, not the QR/main one: the paired page is
@@ -1375,13 +1420,24 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             raise MultipartParseError("Invalid upload id")
         offset = _int_param(query, "offset", 0)
 
-        self._require_remote(query)
+        owner = self._require_remote(query)
         if not upload_id:
             raise MultipartParseError("Invalid upload id")
         store = self.server.remote_uploads
         if cancel:
-            store.discard(upload_id)
+            try:
+                store.cancel(upload_id, owner)
+            except UploadAccessError:
+                raise TokenInvalidError("Not your upload") from None
             self._send_json({"success": True})
+            return
+
+        try:
+            cached = store.completed_result(upload_id, owner)
+        except UploadAccessError:
+            raise TokenInvalidError("Not your upload") from None
+        if cached is not None:
+            self._send_json(cached)
             return
 
         name = query.get("name", [""])[0]
@@ -1393,104 +1449,158 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         # Destination ids are validated before the body is read.
         dest_dirs = self._remote_dest_dirs(query)
 
-        # Global quota: a remote send lands in real folders too, so it is
-        # bounded by the same ceiling as a normal upload. Reject early at
-        # offset 0 (before staging the body) and reserve exactly at
-        # finalize, covering every destination copy this send will make.
-        quota = getattr(self.server, "quota", None)
-        copies = max(1, len(dest_dirs))
-        if offset == 0 and quota is not None and quota.enabled:
-            quota.check(total * copies)
-
-        staging_path = store.staging_path(upload_id)
-        if offset == 0:
-            store.prune()
-            store.discard(upload_id)
-        elif not staging_path.exists():
-            self._send_json({"success": False, "size": 0}, status=409)
-            return
-
         content_type = self.headers.get("Content-Type", "")
         content_length = _content_length(self.headers)
         if "multipart/form-data" not in content_type:
             raise MultipartParseError("Invalid request format")
 
-        if quota is not None:
-            quota.reserve(content_length)
+        # Global quota: a remote send lands in real folders too, so it is
+        # bounded by the same ceiling as a normal upload. The full cost
+        # (total * destination copies) is reserved at offset 0 and held
+        # across slices; a later slice selecting more folders grows the
+        # hold before its body is read.
+        quota = getattr(self.server, "quota", None)
+        copies = max(1, len(dest_dirs))
 
-        self._body_drained = True
-        old_timeout = self.connection.gettimeout()
-        self.connection.settimeout(UPLOAD_IDLE_TIMEOUT)
-        try:
-            _name, error, _digest, committed = parse_multipart_upload(
-                self.rfile, content_type, content_length, str(store.root),
-                staging=(staging_path, offset),
-            )
-        except TimeoutError as e:
-            log_error(e, "remote upload")
-            raise MultipartParseError(
-                "Transfer interrupted (the connection stalled)") from None
-        except DiskError:
-            raise
-        except Exception as e:
-            log_error(e, "remote upload parse")
-            raise MultipartParseError("Cannot read the uploaded file") from e
-        finally:
-            if quota is not None:
-                quota.release(content_length)
+        # All work for one upload id is serialized: concurrent retries of
+        # the final slice see the first one's cached result instead of
+        # racing to copy the file several times.
+        with store.lock(upload_id):
             try:
-                self.connection.settimeout(old_timeout)
-            except OSError:
-                pass
+                cached = store.completed_result(upload_id, owner)
+            except UploadAccessError:
+                raise TokenInvalidError("Not your upload") from None
+            if cached is not None:
+                self._send_json(cached)
+                return
 
-        if error:
-            if error == "offset mismatch":
+            staging_path = store.staging_path(upload_id)
+            if offset == 0:
+                store.prune()
+                try:
+                    rec = store.begin(upload_id, owner, total, copies)
+                except UploadAccessError:
+                    raise TokenInvalidError("Not your upload") from None
+                rec_total = rec.total
+                rec_reserved = rec.reserved
+            else:
+                try:
+                    rec = store.ensure_slice(upload_id, owner, copies)
+                except UploadAccessError:
+                    raise TokenInvalidError("Not your upload") from None
+                if rec is None:
+                    self._send_json({"success": False, "size": 0}, status=409)
+                    return
+                if not staging_path.exists():
+                    try:
+                        store.drop(upload_id, owner)
+                    except UploadAccessError:
+                        pass
+                    self._send_json({"success": False, "size": 0}, status=409)
+                    return
+                rec_total = rec.total
+                rec_reserved = rec.reserved
+
+            # Per-slice body reservation: only the part of the announced
+            # body not already covered by this upload's full hold.
+            slice_extra = 0
+            if quota is not None and quota.enabled:
+                slice_extra = max(0, content_length - rec_reserved)
+                try:
+                    quota.reserve(slice_extra)
+                except BaseException:
+                    try:
+                        store.drop(upload_id, owner)
+                    except UploadAccessError:
+                        pass
+                    raise
+            try:
+                self._body_drained = True
+                old_timeout = self.connection.gettimeout()
+                self.connection.settimeout(UPLOAD_IDLE_TIMEOUT)
+                try:
+                    _name, error, _digest, committed = parse_multipart_upload(
+                        self.rfile, content_type, content_length, str(store.root),
+                        staging=(staging_path, offset),
+                    )
+                except TimeoutError as e:
+                    log_error(e, "remote upload")
+                    raise MultipartParseError(
+                        "Transfer interrupted (the connection stalled)") from None
+                except DiskError:
+                    raise
+                except Exception as e:
+                    log_error(e, "remote upload parse")
+                    raise MultipartParseError("Cannot read the uploaded file") from e
+                finally:
+                    try:
+                        self.connection.settimeout(old_timeout)
+                    except OSError:
+                        pass
+            except DiskError:
+                # A write failure must not leave an unreserved staging file
+                # or a held quota reservation behind.
+                try:
+                    store.drop(upload_id, owner)
+                except UploadAccessError:
+                    pass
+                raise
+            finally:
+                if quota is not None and quota.enabled and slice_extra:
+                    quota.release(slice_extra)
+
+            if error:
+                if error == "offset mismatch":
+                    self._send_json({"success": False, "size": committed}, status=409)
+                    return
+                # Any other parse failure aborts this send: release the
+                # quota hold and remove the staging file so a malformed
+                # slice cannot park staging for hours.
+                try:
+                    store.drop(upload_id, owner)
+                except UploadAccessError:
+                    pass
+                if "unsafe" in error:
+                    raise FilenameUnsafeError(error)
+                raise MultipartParseError(error)
+
+            # A slice may never push staging past the announced total size:
+            # otherwise a phone client could lie about `total` to bypass the
+            # quota hold and park an oversized staging file for hours.
+            if committed > rec_total:
+                try:
+                    store.drop(upload_id, owner)
+                except UploadAccessError:
+                    pass
+                self._send_json({"success": False, "size": 0}, status=409)
+                return
+
+            if not last:
+                self._send_json({"success": True, "size": committed})
+                return
+            if committed != rec_total:
                 self._send_json({"success": False, "size": committed}, status=409)
                 return
-            if "unsafe" in error:
-                raise FilenameUnsafeError(error)
-            raise MultipartParseError(error)
-
-        # A slice may never push staging past the announced total size:
-        # otherwise a phone client could lie about `total` to bypass the
-        # quota pre-check and park an oversized staging file for hours.
-        if committed > total:
-            store.discard(upload_id)
-            self._send_json({"success": False, "size": 0}, status=409)
-            return
-
-        if not last:
-            self._send_json({"success": True, "size": committed})
-            return
-        if committed != total:
-            self._send_json({"success": False, "size": committed}, status=409)
-            return
-        try:
-            file_hash = sha256_file(staging_path)
-        except OSError as e:
-            log_error(e, "remote upload hash")
-            raise DiskError("Cannot read the uploaded file") from e
-        reserved = total * copies
-        if quota is not None:
-            quota.reserve(reserved)
-        try:
             try:
-                written = store.finalize(upload_id, safe_name, dest_dirs)
+                file_hash = sha256_file(staging_path)
+            except OSError as e:
+                log_error(e, "remote upload hash")
+                try:
+                    store.drop(upload_id, owner)
+                except UploadAccessError:
+                    pass
+                raise DiskError("Cannot read the uploaded file") from e
+            try:
+                result = store.finish(upload_id, owner, safe_name, dest_dirs,
+                                      rec_total, file_hash)
+            except UploadAccessError:
+                raise TokenInvalidError("Not your upload") from None
             except DiskError:
                 raise
             except OSError as e:
                 log_error(e, "remote upload finalize")
                 raise DiskError("Cannot finalize the uploaded file") from e
-        finally:
-            if quota is not None:
-                quota.release(reserved)
-        self._send_json({
-            "success": True,
-            "filename": written[0]["name"] if len(written) == 1 else safe_name,
-            "size": total,
-            "sha256": file_hash,
-            "destinations": written,
-        })
+            self._send_json(result)
 
     def _route_files(self, query: dict, ip: str) -> None:
         self._check_token(query, ip)
@@ -2018,7 +2128,6 @@ def create_server(ip: str, port: int, token: str, download_dir: str, share_dir: 
     server.devices = devices
     server.config_dir = config_dir
     server.remote = remote
-    server.remote_uploads = RemoteUploadStore()
     server.version = version
     server.started_at = time.monotonic()
     server.pairing_until = 0.0
@@ -2030,6 +2139,7 @@ def create_server(ip: str, port: int, token: str, download_dir: str, share_dir: 
     # Global receive-folder quota (0 = unlimited). The folder is scanned on
     # every upload; the reservation is thread-safe.
     server.quota = QuotaTracker(download_dir, global_quota_bytes, lang=language)
+    server.remote_uploads = RemoteUploadStore(quota=server.quota)
 
     # TLS: a leaf signed by the persistent local CA (re-signed when the
     # IP changes; the CA itself never changes, so a device that trusts

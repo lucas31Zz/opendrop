@@ -727,10 +727,11 @@
     btnUnlock.addEventListener("click", unlockWithCode);
 
     // --- Pairing by pasting the device token --------------------------
-    // The desktop shows its device token (Settings > Devices). Pasting
-    // it here registers this IP with the server and hands back a fresh
-    // session token, so the page reloads straight into the app - no
-    // code, no QR, from then on this IP opens unlocked.
+    // The desktop shows its device token (Settings > Devices) while that
+    // tab holds the pairing window open. Pasting it here registers this
+    // IP with the server and hands back a fresh session token, so the
+    // page reloads straight into the app - no code, no QR, from then on
+    // this IP opens unlocked.
     var pasteInput = document.getElementById("paste-input");
     var btnPaste = document.getElementById("btn-paste");
     var pasteError = document.getElementById("paste-error");
@@ -1646,12 +1647,11 @@
     });
 
     // Reads the pairing link/QR hash (desktop "Pour parrainer" section); nothing auto-submits.
-    // The link itself carries the pairing token, so it IS the desktop's
-    // pairing consent: it opens the overlay pre-filled even in a browser
-    // that paired before (the "Open in browser" / QR-scan report), and
-    // pairFromLink pins it open - no pairing window backs it in
-    // production (nothing opens /api/device/pairing), so a quota tick
-    // would otherwise close it on the next 5 s beat. Only an explicit
+    // The link itself carries the pairing token and is opened while the
+    // desktop's Devices tab holds the pairing window open, so it opens
+    // the overlay pre-filled even in a browser that paired before (the
+    // "Open in browser" / QR-scan report). pairFromLink pins the overlay
+    // open regardless of the window's 5 s quota tick; only an explicit
     // close or a successful pair (page reload) releases the pin.
     (function () {
         var m = /^#pair=([A-Za-z0-9]{32})$/.exec(location.hash || "");

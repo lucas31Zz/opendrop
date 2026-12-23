@@ -93,18 +93,22 @@ def _os_reason(e: OSError) -> str:
 
 
 def open_dest_exclusive(dest_dir: Path, safe_name: str):
-    """Create the destination file, excluding competing writers (mode "xb").
+    """Create the destination file, excluding competing writers (O_EXCL).
 
     Public: the server also claims the final name with it when a chunked
     upload completes (before os.replace of the staging file).
     """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_BINARY", 0)
     stem, ext = os.path.splitext(safe_name)
     counter = 0
     name = safe_name
     while True:
         dest = dest_dir / name
         try:
-            return open(dest, "xb"), name
+            fd = os.open(dest, flags, 0o666)
+            return os.fdopen(fd, "wb"), name
         except FileExistsError:
             counter += 1
             name = f"{stem} ({counter}){ext}"
@@ -171,13 +175,35 @@ def _open_staging(dest_path: Path, offset: int):
     a lost response or a killed write is truncated back to offset, which
     is what makes a slice retry idempotent.
     """
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    binary = getattr(os, "O_BINARY", 0)
     if offset == 0:
-        try:
-            return open(dest_path, "w+b"), None      # truncate or create
-        except OSError as e:
-            raise DiskError(f"Cannot create file: {_os_reason(e)}") from e
+        # Create a brand-new file exclusively: a pre-planted symlink/junction
+        # (or a leftover partial) is unlinked first and never followed. The
+        # staging file is created private; a retry loop tolerates a racing
+        # writer recreating the name.
+        last_err: OSError | None = None
+        for _ in range(3):
+            try:
+                dest_path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+            try:
+                fd = os.open(dest_path,
+                             os.O_RDWR | os.O_CREAT | os.O_EXCL
+                             | nofollow | binary, 0o600)
+                return os.fdopen(fd, "w+b"), None
+            except FileExistsError as e:
+                last_err = e
+                continue
+            except OSError as e:
+                raise DiskError(f"Cannot create file: {_os_reason(e)}") from e
+        raise DiskError(f"Cannot create file: {_os_reason(last_err)}") from last_err
     try:
-        f = open(dest_path, "r+b")
+        fd = os.open(dest_path, os.O_RDWR | nofollow | binary)
+        f = os.fdopen(fd, "r+b")
     except FileNotFoundError:
         return None, 0
     except OSError as e:

@@ -3,7 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -96,6 +96,25 @@ fn local_ca_cert() -> Option<reqwest::Certificate> {
     reqwest::Certificate::from_pem(&pem).ok()
 }
 
+fn engine_client_builder() -> reqwest::blocking::ClientBuilder {
+    // Fail closed: public roots are ALWAYS disabled for the engine client.
+    // If the local CA is missing/unreadable, the resulting client trusts
+    // nothing and cannot be MITM'd with a publicly-trusted cert.
+    reqwest::blocking::Client::builder()
+        .https_only(true)
+        .no_proxy()
+        .timeout(Duration::from_secs(15))
+        .tls_built_in_root_certs(false)
+}
+
+fn build_engine_client(ca: Option<reqwest::Certificate>) -> reqwest::blocking::Client {
+    let mut builder = engine_client_builder();
+    if let Some(ca) = ca {
+        builder = builder.add_root_certificate(ca);
+    }
+    builder.build().expect("http client")
+}
+
 fn http() -> &'static reqwest::blocking::Client {
     // The engine serves HTTPS with a certificate from its own local CA,
     // and every request carries the main token: trusting an arbitrary
@@ -103,18 +122,7 @@ fn http() -> &'static reqwest::blocking::Client {
     // attacker on the path intercept the token. We now pin the local CA
     // itself, disable public roots for this client, and talk to
     // 127.0.0.1 so traffic never leaves the loopback interface.
-    HTTP.get_or_init(|| {
-        let mut builder = reqwest::blocking::Client::builder()
-            .https_only(true)
-            .no_proxy()
-            .timeout(Duration::from_secs(15));
-        if let Some(ca) = local_ca_cert() {
-            builder = builder
-                .add_root_certificate(ca)
-                .tls_built_in_root_certs(false);
-        }
-        builder.build().expect("http client")
-    })
+    HTTP.get_or_init(|| build_engine_client(local_ca_cert()))
 }
 
 /// Downloads run on their OWN client: `http()`'s 15 s total timeout
@@ -744,10 +752,6 @@ async fn open_path(state: State<'_, AppState>, path: String) -> Result<(), Strin
 }
 
 fn open_path_impl(state: &AppState, path: String) -> Result<(), String> {
-    let p = PathBuf::from(&path);
-    if !p.exists() {
-        return Err(format!("missing: {path}"));
-    }
     let mut bases: Vec<PathBuf> = Vec::new();
     if let Some(info) = state.info.lock().unwrap().clone() {
         for dir in [info.download_dir, info.share_dir] {
@@ -765,10 +769,36 @@ fn open_path_impl(state: &AppState, path: String) -> Result<(), String> {
             }
         }
     }
-    if !bases.iter().any(|base| path_within(base, &p)) {
+    // Validate AND resolve once: the canonical path is what gets handed
+    // to the shell (not the raw, re-resolvable input), so a swapped
+    // symlink/junction between check and launch cannot redirect it.
+    let target = validate_open_path(&path, &bases)?;
+    shell_open(&target.to_string_lossy())
+}
+
+/// Resolve `path` to its canonical target and require it to live inside
+/// one of the allowed OpenDrop folders. Rejects control characters,
+/// oversized strings, missing targets and anything outside the bases
+/// (including symlinks/junctions that resolve outside them).
+fn validate_open_path(path: &str, bases: &[PathBuf]) -> Result<PathBuf, String> {
+    if path.is_empty()
+        || path.len() > 32_767
+        || path.chars().any(|c| c.is_control() || c == '\0')
+    {
+        return Err("invalid path".into());
+    }
+    let p = PathBuf::from(path);
+    if !p.exists() {
+        return Err(format!("missing: {path}"));
+    }
+    let target = std::fs::canonicalize(&p).map_err(|_| format!("missing: {path}"))?;
+    if !target.is_dir() && !target.is_file() {
+        return Err("invalid path".into());
+    }
+    if !bases.iter().any(|base| path_within(base, &target)) {
         return Err("path is outside the OpenDrop folders".into());
     }
-    shell_open(&path)
+    Ok(target)
 }
 
 #[tauri::command]
@@ -831,20 +861,56 @@ fn load_moves() -> HashMap<String, String> {
 }
 
 /// Atomic write next to the destination: a partially written config or
-/// moves file is never left behind.
+/// moves file is never left behind. The temp name is unpredictable and
+/// created exclusively (`create_new`), so a pre-planted `.tmp` file or
+/// symlink/junction can neither capture nor redirect the write; it is
+/// removed on every failure path. Mode is 0600 on Unix (config.json and
+/// remote.json hold local secrets).
 fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
-    let mut tmp_name = path
+    let name = path
         .file_name()
-        .map(|n| n.to_os_string())
-        .unwrap_or_default();
-    tmp_name.push(".tmp");
-    let tmp = path.with_file_name(tmp_name);
-    std::fs::write(&tmp, contents).map_err(|e| e.to_string())?;
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
+        .ok_or_else(|| "invalid path".to_string())?
+        .to_string_lossy()
+        .to_string();
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    use rand::Rng;
+    let mut rng = rand::rng();
+    for _ in 0..16 {
+        let nonce: u64 = rng.random();
+        let tmp = parent.join(format!(
+            ".{}.{}.{:016x}.tmp",
+            name,
+            std::process::id(),
+            nonce
+        ));
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = match opts.open(&tmp) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        if let Err(e) = f.write_all(contents.as_bytes()).and_then(|_| f.sync_all()) {
+            drop(f);
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        drop(f);
+        if let Err(e) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        return Ok(());
     }
-    Ok(())
+    Err("could not create a temporary file".into())
 }
 
 fn save_moves(map: &HashMap<String, String>) {
@@ -1247,10 +1313,10 @@ fn write_new_remote_file() -> serde_json::Value {
     let dir = config_dir();
     let _ = std::fs::create_dir_all(&dir);
     let path = remote_state_path();
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, serde_json::to_string_pretty(&data).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
-    }
+    let _ = write_atomic(
+        &path,
+        &serde_json::to_string_pretty(&data).unwrap_or_default(),
+    );
     data
 }
 
@@ -1380,12 +1446,32 @@ const CONFIG_KEYS: &[&str] = &[
     "download_directory",
     "share_directory",
     "preferred_port",
-    "session_expires_in",
-    "trust_proxy",
     "global_quota_bytes",
     "generate_new_token",
     "remote_destinations",
 ];
+
+const MAX_CONFIG_PATH_LEN: usize = 1024;
+const MAX_REMOTE_DESTINATIONS: usize = 64;
+
+/// A webview-proposed folder path: empty (only where the engine falls
+/// back to its default) or a bounded, control-free absolute path with no
+/// `..` segment. The folder picker only ever returns real absolute paths.
+fn valid_config_path(value: &str, allow_empty: bool) -> bool {
+    if value.is_empty() {
+        return allow_empty;
+    }
+    if value.len() > MAX_CONFIG_PATH_LEN
+        || value.chars().any(|c| c.is_control() || c == '\0')
+    {
+        return false;
+    }
+    let p = Path::new(value);
+    p.is_absolute()
+        && !p
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+}
 
 fn valid_config_value(key: &str, value: &serde_json::Value) -> bool {
     match key {
@@ -1393,20 +1479,24 @@ fn valid_config_value(key: &str, value: &serde_json::Value) -> bool {
             .as_str()
             .map(|s| !s.is_empty() && s.len() <= 32)
             .unwrap_or(false),
-        "download_directory" | "share_directory" => value.as_str().is_some(),
+        "download_directory" | "share_directory" => value
+            .as_str()
+            .map(|s| valid_config_path(s, true))
+            .unwrap_or(false),
         "preferred_port" => value
             .as_u64()
             .map(|p| (1..=65535).contains(&p))
             .unwrap_or(false),
-        "session_expires_in" => value
-            .as_i64()
-            .map(|n| n > 0 && n <= 365 * 24 * 3600)
-            .unwrap_or(false),
-        "trust_proxy" | "generate_new_token" => value.is_boolean(),
         "global_quota_bytes" => value.as_i64().map(|n| n >= 0).unwrap_or(false),
+        "generate_new_token" => value.is_boolean(),
         "remote_destinations" => value
             .as_array()
-            .map(|items| items.len() <= 1000 && items.iter().all(|v| v.is_string()))
+            .map(|items| {
+                items.len() <= MAX_REMOTE_DESTINATIONS
+                    && items
+                        .iter()
+                        .all(|v| v.as_str().map(|s| valid_config_path(s, false)).unwrap_or(false))
+            })
             .unwrap_or(false),
         _ => false,
     }
@@ -1483,8 +1573,26 @@ async fn get_devices(state: State<'_, AppState>) -> Result<serde_json::Value, St
 
 fn get_devices_impl(state: &AppState) -> Result<serde_json::Value, String> {
     let info = base(state)?;
-    let url = format!("{}/api/devices?token={}", engine_base(&info), info.token);
-    let r = http().get(&url).send().map_err(|e| format!("devices: {e}"))?;
+    let base = engine_base(&info);
+    // Consent: the Devices tab polls this command while it shows the QR
+    // code / pairing link, so each poll holds the engine's 60 s pairing
+    // window open. Pairing (including a re-pair after Disconnect) requires
+    // that desktop-opened window; a browser holding the old device token
+    // alone cannot register itself back.
+    let pairing = http()
+        .post(format!("{base}/api/device/pairing"))
+        .query(&[("token", info.token.as_str())])
+        .send()
+        .map_err(|e| format!("devices pairing: {e}"))?;
+    let pst = pairing.status();
+    if !pst.is_success() {
+        return Err(format!("devices pairing: HTTP {pst}"));
+    }
+    let r = http()
+        .get(format!("{base}/api/devices"))
+        .query(&[("token", info.token.as_str())])
+        .send()
+        .map_err(|e| format!("devices: {e}"))?;
     let st = r.status();
     if !st.is_success() {
         // The engine's error bodies are JSON too: parsing a 429 (rate
@@ -2468,22 +2576,158 @@ mod security_tests {
     fn config_allowlist_rejects_unknown_and_bad_types() {
         assert!(CONFIG_KEYS.contains(&"download_directory"));
         assert!(!CONFIG_KEYS.contains(&"server_path"));
+        // Engine-only settings stay out of the webview's reach.
+        assert!(!CONFIG_KEYS.contains(&"trust_proxy"));
+        assert!(!CONFIG_KEYS.contains(&"session_expires_in"));
+        assert!(!valid_config_value("trust_proxy", &serde_json::json!(false)));
         let ok = serde_json::json!("en");
         assert!(valid_config_value("language", &ok));
-        assert!(valid_config_value("trust_proxy", &serde_json::json!(false)));
+        assert!(valid_config_value(
+            "generate_new_token",
+            &serde_json::json!(false)
+        ));
+        let tmp = std::env::temp_dir();
+        let dir_a = tmp.join("opendrop-config-a").to_string_lossy().to_string();
+        let dir_b = tmp.join("opendrop-config-b").to_string_lossy().to_string();
+        assert!(valid_config_value(
+            "download_directory",
+            &serde_json::json!(dir_a)
+        ));
+        assert!(valid_config_value(
+            "download_directory",
+            &serde_json::json!("")
+        ));
         assert!(valid_config_value(
             "remote_destinations",
-            &serde_json::json!(["/tmp/a", "/tmp/b"])
+            &serde_json::json!([dir_a, dir_b])
         ));
         assert!(!valid_config_value("preferred_port", &serde_json::json!(0)));
-        assert!(!valid_config_value("preferred_port", &serde_json::json!(70000)));
-        assert!(!valid_config_value("trust_proxy", &serde_json::json!("yes")));
+        assert!(!valid_config_value(
+            "preferred_port",
+            &serde_json::json!(70000)
+        ));
         assert!(!valid_config_value(
             "remote_destinations",
             &serde_json::json!([1, 2])
         ));
         assert!(!valid_config_value("global_quota_bytes", &serde_json::json!(-1)));
         assert!(!valid_config_value("download_directory", &serde_json::json!(5)));
+        // Path caps and shape: relative, `..`, empty destinations and
+        // oversized strings are refused.
+        assert!(!valid_config_value(
+            "download_directory",
+            &serde_json::json!("relative/path")
+        ));
+        assert!(!valid_config_value(
+            "download_directory",
+            &serde_json::json!(format!("{}/../escape", dir_a))
+        ));
+        let too_long = format!("{}/{}", dir_a, "x".repeat(MAX_CONFIG_PATH_LEN));
+        assert!(!valid_config_value(
+            "download_directory",
+            &serde_json::json!(too_long)
+        ));
+        assert!(!valid_config_value(
+            "remote_destinations",
+            &serde_json::json!([""])
+        ));
+        assert!(!valid_config_value(
+            "remote_destinations",
+            &serde_json::json!(["relative/path"])
+        ));
+        assert!(!valid_config_value(
+            "remote_destinations",
+            &serde_json::json!(["C:\\bad\0path"])
+        ));
+        let too_many: Vec<String> = (0..=MAX_REMOTE_DESTINATIONS)
+            .map(|i| tmp.join(format!("dest-{i}")).to_string_lossy().to_string())
+            .collect();
+        assert!(!valid_config_value(
+            "remote_destinations",
+            &serde_json::json!(too_many)
+        ));
+    }
+
+    #[test]
+    fn validate_open_path_resolves_and_restricts_to_bases() {
+        let root = fresh("open");
+        let inside = root.join("a.txt");
+        std::fs::write(&inside, b"x").unwrap();
+        let nested = root.join("sub");
+        std::fs::create_dir_all(&nested).unwrap();
+        let outside_dir = fresh("open-outside");
+        let outside_file = outside_dir.join("x.txt");
+        std::fs::write(&outside_file, b"x").unwrap();
+        let bases = vec![root.clone()];
+
+        let got = validate_open_path(&inside.to_string_lossy(), &bases).unwrap();
+        assert_eq!(got, std::fs::canonicalize(&inside).unwrap());
+        assert!(validate_open_path(&nested.to_string_lossy(), &bases).is_ok());
+        assert!(validate_open_path(&root.to_string_lossy(), &bases).is_ok());
+        assert!(validate_open_path(&outside_file.to_string_lossy(), &bases).is_err());
+        assert!(validate_open_path(
+            &root.join("missing.txt").to_string_lossy(),
+            &bases
+        )
+        .is_err());
+        assert!(validate_open_path("bad\0path", &bases).is_err());
+        assert!(validate_open_path("", &bases).is_err());
+
+        #[cfg(unix)]
+        {
+            let link = root.join("escape-link");
+            std::os::unix::fs::symlink(&outside_file, &link).unwrap();
+            assert!(validate_open_path(&link.to_string_lossy(), &bases).is_err());
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside_dir);
+    }
+
+    #[test]
+    fn write_atomic_uses_private_exclusive_temp_and_cleans_up() {
+        let dir = fresh("atomic");
+        let path = dir.join("config.json");
+        std::fs::write(&path, "old").unwrap();
+        // A pre-planted predictable sibling is never touched or followed.
+        let planted = dir.join("config.json.tmp");
+        std::fs::write(&planted, "planted").unwrap();
+
+        write_atomic(&path, "new content").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new content");
+        assert_eq!(std::fs::read_to_string(&planted).unwrap(), "planted");
+        let leftovers: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.ends_with(".tmp") && n != "config.json.tmp")
+            .collect();
+        assert!(leftovers.is_empty(), "stray temp files: {leftovers:?}");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "config must stay private");
+        }
+
+        // A failed rename (target is a directory) still removes the temp.
+        let target_dir = dir.join("target.json");
+        std::fs::create_dir_all(&target_dir).unwrap();
+        let before: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert!(write_atomic(&target_dir, "x").is_err());
+        let after: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(before, after, "failed rename leaked a temp file");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

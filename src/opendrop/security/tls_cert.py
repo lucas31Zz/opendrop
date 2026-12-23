@@ -41,6 +41,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from opendrop.config.config import get_config_dir
+from opendrop.security.fileutil import atomic_write_bytes
 
 CERT_FILE = "server.crt"
 KEY_FILE = "server.key"
@@ -239,18 +240,17 @@ def _san_entries(ip: str) -> list:
 
 
 def _write_key(path: Path, key) -> None:
-    _atomic_write(
+    # Private mode is set on the exclusive temp file BEFORE the replace,
+    # so the key is never readable with default permissions.
+    atomic_write_bytes(
         path,
         key.private_bytes(
             serialization.Encoding.PEM,
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         ),
+        mode=0o600,
     )
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
 
 
 def _generate_ca(cert_path: Path, key_path: Path,
@@ -345,6 +345,4 @@ def _generate(cert_path: Path, key_path: Path, ip: str,
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    atomic_write_bytes(path, data, mode=0o644)

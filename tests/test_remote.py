@@ -31,16 +31,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from opendrop.config.config import load_config, save_config
 from opendrop.remote import screen as screen_module
+from opendrop.remote import uploads as uploads_module
 from opendrop.remote.screen import (ScreenCaptureUnavailable, ScreenNotFound,
                                     _decode_windows_png, _normalize_monitors)
 from opendrop.remote.uploads import (MAX_DESTINATIONS, STAGING_MAX_AGE,
-                                     RemoteUploadStore)
+                                     RemoteUploadStore, UploadAccessError)
 from opendrop.security import remote as remote_module
 from opendrop.security.remote import (REMOTE_CODE_ALPHABET, RemoteAccess,
                                       format_remote_code, generate_remote_code,
                                       normalize_remote_code)
 from opendrop.server import server as server_module
-from opendrop.server.errors import DiskError
+from opendrop.server.errors import DiskError, QuotaExceededError
+from opendrop.server.quota import QuotaTracker
 from opendrop.server.rate_limit import (limiter_general, limiter_part,
                                         limiter_remote, limiter_screenshot,
                                         limiter_stream, limiter_upload)
@@ -373,6 +375,74 @@ def _upload_store_unit_tests():
         # cleanup removes the whole staging root.
         store.cleanup()
         r.check("cleanup removes the staging root", not Path(store_root).exists())
+
+        # --- Owner binding, quota holds, cache and prune (audit 1.2) ---
+        quota_dir = Path(root) / "quota_dir"
+        quota_dir.mkdir()
+        quota = QuotaTracker(quota_dir, limit_bytes=10000)
+        storeq = RemoteUploadStore(os.path.join(root, "stageq"), quota=quota)
+        uq = "eeeeeeeeeeeeeeee"
+        rec = storeq.begin(uq, "owner-A", total=4000, copies=2)
+        r.check("begin reserves the full total*copies cost",
+                rec.reserved == 8000 and quota.usage() == 8000,
+                (rec.reserved, quota.usage()))
+        try:
+            storeq.begin(uq, "owner-B", total=10, copies=1)
+            r.check("another owner cannot restart an upload", False)
+        except UploadAccessError:
+            r.check("another owner cannot restart an upload", True)
+        try:
+            storeq.ensure_slice(uq, "owner-A", copies=3)
+            r.check("growing copies past quota raises 507", False)
+        except QuotaExceededError:
+            r.check("growing copies past quota raises 507", True)
+        r.check("quota refusal drops the record and releases the hold",
+                quota.usage() == 0
+                and storeq.completed_result(uq, "owner-A") is None)
+
+        # Stale active uploads are pruned with their reservation.
+        uq_old = "eeeeeeeeeeeeee01"
+        rec_old = storeq.begin(uq_old, "owner-A", total=5000, copies=1)
+        storeq.staging_path(uq_old).write_bytes(b"x" * 5000)
+        rec_old.last_activity = time.time() - STAGING_MAX_AGE - 10
+        storeq.prune()
+        r.check("prune drops stale staging and releases its quota hold",
+                quota.usage() == 0
+                and not storeq.staging_path(uq_old).exists())
+
+        # Finalize failure removes staging and releases the quota hold.
+        uq_fail = "eeeeeeeeeeeeee02"
+        storeq.begin(uq_fail, "owner-A", total=2000, copies=1)
+        storeq.staging_path(uq_fail).write_bytes(b"y" * 2000)
+        bad_dest = Path(root) / "not_a_dir_q"
+        bad_dest.write_bytes(b"file")
+        try:
+            storeq.finish(uq_fail, "owner-A", "f.bin", [bad_dest], 2000, "h")
+            r.check("finish to a bad destination raises DiskError", False)
+        except DiskError:
+            r.check("finish to a bad destination raises DiskError", True)
+        r.check("failed finish removes staging and releases quota",
+                quota.usage() == 0
+                and not storeq.staging_path(uq_fail).exists()
+                and storeq.completed_result(uq_fail, "owner-A") is None)
+
+        # Successful finish caches the result for the owning session only.
+        uq_ok = "eeeeeeeeeeeeee03"
+        dq1 = Path(root) / "dq1"
+        dq1.mkdir()
+        storeq.begin(uq_ok, "owner-A", total=1000, copies=1)
+        storeq.staging_path(uq_ok).write_bytes(b"z" * 1000)
+        pres = storeq.finish(uq_ok, "owner-A", "ok.bin", [dq1], 1000, "hash")
+        cached = storeq.completed_result(uq_ok, "owner-A")
+        r.check("finish caches its result and releases the hold",
+                pres.get("success") is True and cached == pres
+                and quota.usage() == 0, (pres, cached, quota.usage()))
+        try:
+            storeq.completed_result(uq_ok, "owner-B")
+            r.check("cached result is owner-bound", False)
+        except UploadAccessError:
+            r.check("cached result is owner-bound", True)
+        storeq.cleanup()
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -890,6 +960,97 @@ def _remote_upload_tests():
         st, _, _ = _remote_upload(port, "bogus", "7777777788888888",
                                   "x.bin", b"", cancel=True)
         r.check("cancel without a valid rtoken = 403", st == 403, st)
+
+        # Concurrent final-slice retries (audit 1.2): all answer the same
+        # success and exactly one copy lands, never race.bin + race (1).bin.
+        _reset_limiters()
+        uid_race = "1212121234343434"
+        race_payload = b"R" * 65536
+        barrier = threading.Barrier(4)
+        race_results = []
+        race_lock = threading.Lock()
+
+        def _send_race():
+            barrier.wait()
+            st_r, _, body_r = _remote_upload(
+                port, rtoken, uid_race, "race.bin", race_payload,
+                offset=0, total=len(race_payload), last=1, dest="0")
+            with race_lock:
+                race_results.append((st_r, _json(body_r)))
+
+        race_threads = [threading.Thread(target=_send_race) for _ in range(4)]
+        for th in race_threads:
+            th.start()
+        for th in race_threads:
+            th.join(timeout=30)
+        r.check("4 concurrent final slices all answer 200 success",
+                len(race_results) == 4
+                and all(st_r == 200 and res_r.get("success") is True
+                        for st_r, res_r in race_results), race_results)
+        r.check("concurrent final slices share one result",
+                all(res_r.get("sha256") == hashlib.sha256(race_payload).hexdigest()
+                    for _st_r, res_r in race_results),
+                [res_r.get("sha256") for _st_r, res_r in race_results])
+        race_copies = sorted(p.name for p in Path(dest_a).glob("race*"))
+        r.check("concurrent final slices created exactly one copy",
+                race_copies == ["race.bin"], race_copies)
+
+        _reset_limiters()
+        st, _, body = _remote_upload(
+            port, rtoken, uid_race, "race.bin", race_payload,
+            offset=0, total=len(race_payload), last=1, dest="0")
+        retry_res = _json(body)
+        r.check("retried final slice returns the cached result",
+                st == 200 and retry_res.get("success") is True
+                and retry_res.get("sha256")
+                == hashlib.sha256(race_payload).hexdigest(), (st, retry_res))
+        r.check("retried final slice creates no duplicate copy",
+                sorted(p.name for p in Path(dest_a).glob("race*"))
+                == ["race.bin"])
+
+        # Owner isolation: a second remote session cannot cancel, continue
+        # or finalize another session's upload (403, staging untouched).
+        _reset_limiters()
+        _st2, other = _unlock(port, server.remote.code)
+        rtoken2 = other.get("rtoken", "")
+        uid_own = "7878787898989898"
+        own_total = len(full)
+        st, _, _ = _remote_upload(port, rtoken, uid_own, "owned.bin",
+                                  part1, offset=0, total=own_total,
+                                  last=0, dest="0")
+        r.check("owner setup slice accepted", st == 200, st)
+        _reset_limiters()
+        st, _, _ = _remote_upload(port, rtoken2, uid_own, "owned.bin",
+                                  b"", cancel=True)
+        r.check("cross-session cancel = 403", st == 403, st)
+        r.check("cross-session cancel leaves staging intact",
+                server.remote_uploads.staging_path(uid_own).is_file())
+        _reset_limiters()
+        st, _, _ = _remote_upload(port, rtoken2, uid_own, "owned.bin",
+                                  part2, offset=len(part1), total=own_total,
+                                  last=1, dest="0")
+        r.check("cross-session continuation = 403", st == 403, st)
+        _reset_limiters()
+        st, _, _ = _remote_upload(port, rtoken2, uid_own, "hijack.bin",
+                                  part1, offset=0, total=own_total,
+                                  last=0, dest="0")
+        r.check("cross-session restart of same id = 403", st == 403, st)
+        r.check("cross-session attempts wrote nothing",
+                not Path(dest_a, "owned.bin").exists()
+                and not Path(dest_a, "hijack.bin").exists())
+        _reset_limiters()
+        st, _, body = _remote_upload(port, rtoken, uid_own, "owned.bin",
+                                     part2, offset=len(part1),
+                                     total=own_total, last=1, dest="0")
+        r.check("owner finalizes its own upload after refused attempts",
+                st == 200
+                and Path(dest_a, "owned.bin").read_bytes() == full,
+                (st, _json(body)))
+        _reset_limiters()
+        st, _, _ = _remote_upload(port, rtoken2, uid_own, "owned.bin",
+                                  part2, offset=len(part1), total=own_total,
+                                  last=1, dest="0")
+        r.check("cross-session retry of completed upload = 403", st == 403, st)
     finally:
         server.shutdown()
         server.server_close()
@@ -1050,6 +1211,114 @@ def _remote_upload_quota_tests():
                 st == 409, (st, _json(body)))
         r.check("over-total slice leaves no staging",
                 not list(server.remote_uploads.root.glob("*.part")))
+
+        # A malformed slice must release the quota hold and remove staging.
+        _reset_limiters()
+        baseline = server.quota.usage()
+        st, _, body = _request(
+            port, "POST",
+            f"/api/remote/upload?rtoken={rtoken}&upload=ababababccccccd2"
+            "&name=malformed.bin&offset=0&total=5000&last=0&dest=0",
+            b"garbage",
+            "multipart/form-data; boundary=----NOPE")
+        r.check("malformed remote slice rejected (400)", st == 400,
+                (st, _json(body)))
+        r.check("malformed slice releases quota hold and staging",
+                server.quota.usage() == baseline
+                and not list(server.remote_uploads.root.glob("*.part")),
+                (server.quota.usage(), baseline))
+
+        # Cumulative hold: a later slice selecting more folders cannot grow
+        # past the quota reserved at offset 0.
+        _reset_limiters()
+        baseline = server.quota.usage()
+        uid_grow = "cdcdcdcdcdcdcd01"
+        st, _, body = _remote_upload(port, rtoken, uid_grow, "grow.bin",
+                                     b"a" * 1000, offset=0, total=9000,
+                                     last=0, dest="0")
+        r.check("single-copy slice of a 9000-byte send fits quota",
+                st == 200, (st, _json(body)))
+        r.check("full send cost is reserved at offset 0",
+                server.quota.usage() == baseline + 9000,
+                (server.quota.usage(), baseline))
+        _reset_limiters()
+        st, _, body = _remote_upload(port, rtoken, uid_grow, "grow.bin",
+                                     b"b" * 1000, offset=1000, total=9000,
+                                     last=0, dest="0,1")
+        r.check("slice growing destination copies past quota = 507",
+                st == 507, (st, _json(body)))
+        r.check("refused growth drops staging and releases whole hold",
+                server.quota.usage() == baseline
+                and not server.remote_uploads.staging_path(uid_grow).exists(),
+                (server.quota.usage(), baseline))
+
+        # Concurrent 7000-byte slices against a 10000-byte quota: only what
+        # fits may reserve; the rest are 507 and leave nothing behind.
+        _reset_limiters()
+        baseline = server.quota.usage()
+        barrier = threading.Barrier(3)
+        outcomes = []
+        out_lock = threading.Lock()
+
+        def _send_quota_slice(i):
+            uid = f"efefefefefef0{i:03d}"
+            barrier.wait()
+            try:
+                st, _, _ = _remote_upload(port, rtoken, uid,
+                                          f"conc{i}.bin", b"c" * 7000,
+                                          offset=0, total=7000,
+                                          last=0, dest="0")
+            except Exception:
+                st = -1
+            with out_lock:
+                outcomes.append((i, uid, st))
+
+        threads = [threading.Thread(target=_send_quota_slice, args=(i,))
+                   for i in range(3)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(timeout=30)
+        accepted = [o for o in outcomes if o[2] == 200]
+        r.check("concurrent slices reserve only within quota",
+                len(outcomes) == 3 and len(accepted) == 1
+                and all(o[2] in (200, 507) for o in outcomes), outcomes)
+        _reset_limiters()
+        for i, uid, st in accepted:
+            _remote_upload(port, rtoken, uid, f"conc{i}.bin", b"",
+                           cancel=True)
+        r.check("concurrent refusals leave no staging/quota hold",
+                server.quota.usage() == baseline
+                and not list(server.remote_uploads.root.glob("*.part")),
+                (server.quota.usage(), baseline))
+
+        # Finalize failure: staging removed and the full quota hold released.
+        _reset_limiters()
+        baseline = server.quota.usage()
+        uid_fail = "cdcdcdcdcdcdcd02"
+        st, _, _ = _remote_upload(port, rtoken, uid_fail, "fail.bin",
+                                  b"x" * 2000, offset=0, total=4000,
+                                  last=0, dest="0")
+        r.check("finalize-failure setup slice accepted", st == 200, st)
+        real_open = uploads_module.open_dest_exclusive
+
+        def _boom(*_a, **_k):
+            raise OSError("simulated finalize failure")
+
+        uploads_module.open_dest_exclusive = _boom
+        _reset_limiters()
+        try:
+            st, _, body = _remote_upload(port, rtoken, uid_fail, "fail.bin",
+                                         b"y" * 2000, offset=2000,
+                                         total=4000, last=1, dest="0")
+        finally:
+            uploads_module.open_dest_exclusive = real_open
+        r.check("finalize failure -> 507", st == 507, (st, _json(body)))
+        r.check("finalize failure removes staging and releases quota",
+                not server.remote_uploads.staging_path(uid_fail).exists()
+                and server.quota.usage() == baseline
+                and not Path(dd, "fail.bin").exists(),
+                (server.quota.usage(), baseline))
 
         # Still within quota: accepted and written normally.
         limiter_upload.reset()

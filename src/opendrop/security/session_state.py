@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 from opendrop.config.config import get_config_dir
+from opendrop.security.fileutil import atomic_write_text
 
 STATE_FILE = "session.json"
 
@@ -46,18 +47,8 @@ def save_session_state(token: str, code: str,
     # Atomic replace: a crash or power loss during a settings save must
     # never leave a half-written session.json (which would silently
     # rotate the token and invalidate every QR code on the next boot).
-    tmp = path.with_name(path.name + ".tmp")
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"token": token, "code": code}, f, indent=2)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp, path)
+        atomic_write_text(path, json.dumps({"token": token, "code": code},
+                                           indent=2), mode=0o600)
     except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        pass
