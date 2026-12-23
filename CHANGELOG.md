@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 Format adapted from [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [1.2.0] - 2026-12-22
+## [1.2.0] - 2026-12-23
 
 ### Security
 
@@ -15,30 +15,50 @@ Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
   a bare registered IP is refused. A session token from the backup code
   cannot read the device token or change settings, and `/qr` requires
   the main token.
+- **Pairing requires an explicit desktop window**: `POST /api/device/pair`
+  is refused unless the desktop opened the 60-second pairing window with
+  the main token. A disconnected device can no longer re-register itself
+  by changing its IP or `did`; healing is limited to a known identity on
+  a new IP, a pristine registry or an explicit re-pair. The device
+  registry is capped and sanitized on load, tombstones are deduplicated,
+  and unchanged requests no longer rewrite `devices.json`.
+- **Remote uploads are isolated and fully accounted**: each upload is
+  owned by the remote session that started it (continue/cancel/finalize
+  by another session is refused), the full `total × destinations` quota
+  cost is reserved up front and held across slices, later slices cannot
+  inflate the total or destination count, finalization is serialized and
+  idempotent, and every failure path releases the reservation and removes
+  staging.
 - **Path handling hardened (Windows included)**: `is_safe_path` compares
   resolved path components case-insensitively (`realpath` + `normcase`
   + `commonpath`), refusing sibling-prefix folders, traversal, mixed-case
   escapes and symlink/junction escapes; reserved device names with
-  trailing spaces or dots are neutralized; upload staging names are
-  checked against pre-existing links; `/api/files` hides links pointing
-  outside the share folder.
+  trailing spaces or dots are neutralized; upload staging and destination
+  files are opened exclusively without following links; `/api/files`
+  hides links pointing outside the share folder.
+- **Strict input parsing and headers**: malformed or oversized numeric
+  query parameters and `Content-Length` headers answer 400 instead of
+  raising internal errors; `X-Forwarded-For` is accepted only when it is
+  a valid IP literal; `/qr` responses carry the security headers.
 - **Resource limits**: the per-IP rate-limiter map is bounded (4096 IPs,
   stale entries pruned), the server caps concurrent connections (96),
-  malformed `Content-Length` headers answer 400, chunked uploads check
-  the global quota before staging, and remote (phone) uploads reserve
-  their body against the quota and reject slices past their announced
-  total.
+  chunked uploads check the global quota before staging, and remote
+  (phone) uploads reserve their body against the quota and reject slices
+  past their announced total.
 - **Atomic persistence**: `config.json`, `session.json`, `devices.json`
-  and `remote.json` are written through a temporary file replaced
-  atomically; the temporary copy is removed on failure and files holding
-  secrets are created with `0600` permissions.
+  and `remote.json` are written through an unpredictable, exclusively
+  created temporary file (`0600`) replaced atomically; the temporary copy
+  is removed on failure. The desktop's secret/config writes use the same
+  private atomic pattern.
 - **Desktop (Tauri) hardening**: engine calls use
   `https://127.0.0.1` with the local CA pinned (system roots disabled,
   no proxy); update metadata is bound to the checked release (tag,
   digest, HTTPS asset URL); external links use direct OS launch instead
-  of `cmd /C start`; file open/rename/delete/put-back are restricted to
-  configured folders with validated child names; config keys and values
-  are allowlisted; a Content Security Policy is enforced in the webview.
+  of `cmd /C start`; opening paths validates the canonical target inside
+  the configured folders; file open/rename/delete/put-back are restricted
+  to configured folders with validated child names; config keys and
+  values are allowlisted; a Content Security Policy is enforced in the
+  webview.
 - **Dependencies**: Vite 6.4.4 -> 6.4.6 and semver 6.3.1 -> 6.3.2
   (npm audit: 0 vulnerabilities); Pillow floor raised to 13.0.0 for the
   bundled installer/tarball wheels (pip-audit: older 12.x releases carry
