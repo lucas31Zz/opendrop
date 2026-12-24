@@ -116,20 +116,37 @@ def open_dest_exclusive(dest_dir: Path, safe_name: str):
             raise DiskError(f"Cannot create file: {_os_reason(e)}") from e
 
 
-def _copy_file(reader: _BodyReader, out, end_marker: bytes, on_progress=None):
+def _copy_file(reader: _BodyReader, out, end_marker: bytes, on_progress=None,
+               max_bytes: int | None = None):
     """Write the file content in blocks up to end_marker.
 
-    Returns (SHA-256 hash, bytes written); the hash is None if the body
-    ended before the final boundary (truncated upload).
+    Returns (SHA-256 hash, bytes written, overflow); the hash is None if
+    the body ended before the final boundary (truncated upload). When
+    ``max_bytes`` is set, at most that many bytes are written and
+    ``overflow`` turns True as soon as the body carries more, so staging
+    can never grow past the announced total.
     """
     pending = bytearray()
     sha256 = hashlib.sha256()
     written = 0
+    overflow = False
     margin = len(end_marker) - 1
 
     def write(data: bytes) -> None:
-        nonlocal written
+        nonlocal written, overflow
         if not data:
+            return
+        if max_bytes is not None and written + len(data) > max_bytes:
+            allow = max(0, max_bytes - written)
+            if allow:
+                try:
+                    out.write(data[:allow])
+                except OSError as e:
+                    raise DiskError(f"Disk write error: {_os_reason(e)}") from e
+                written += allow
+                if on_progress:
+                    on_progress(written)
+            overflow = True
             return
         try:
             out.write(data)
@@ -149,14 +166,15 @@ def _copy_file(reader: _BodyReader, out, end_marker: bytes, on_progress=None):
             follow = bytes(pending[after:after + 2])
             if not follow or reader.eof or follow[:2] == b"--" or follow[:1] in (b"\r", b"\n"):
                 write(bytes(pending[:idx]))
-                return sha256.hexdigest(), written
+                digest = None if overflow else sha256.hexdigest()
+                return digest, written, overflow
             # false positive: the sequence found is part of the file
             write(bytes(pending[:after]))
             del pending[:after]
             continue
 
         if reader.eof:
-            return None, written
+            return None, written, overflow
 
         if len(pending) > margin:
             cut = len(pending) - margin
@@ -231,7 +249,10 @@ def parse_multipart_upload(rfile, content_type, content_length, download_dir,
     failure. staging=(dest_path, offset) is one slice of a chunked send:
     dest_path (already validated by the caller) is appended at offset,
     a shorter file answers a resync, and committed bytes always survive
-    a failure so the next slice can retry.
+    a failure so the next slice can retry. staging=(dest_path, offset,
+    max_end) also caps the bytes on disk at max_end bytes: a body that
+    tries to write past it is refused as "file exceeds total" without
+    ever staging beyond the announced total.
 
     Returns (safe_name, error, digest, committed): `committed` is the
     byte count on disk after the request (the final size in legacy mode).
@@ -277,7 +298,12 @@ def parse_multipart_upload(rfile, content_type, content_length, download_dir,
             f"Cannot create receive folder: {_os_reason(e)}") from e
 
     if staging is not None:
-        dest_path, offset = staging
+        if len(staging) == 3:
+            dest_path, offset, max_end = staging
+            max_bytes = max(0, int(max_end) - offset)
+        else:
+            dest_path, offset = staging
+            max_bytes = None
         dest = dest_path
         safe_name = dest_path.name
         if not is_safe_path(str(dest_dir), safe_name):
@@ -287,6 +313,7 @@ def parse_multipart_upload(rfile, content_type, content_length, download_dir,
             return safe_name, "offset mismatch", None, actual
     else:
         offset = 0
+        max_bytes = None
         safe_name = sanitize_filename(filename)
         if not is_safe_path(str(dest_dir), safe_name):
             return None, "unsafe filename", None, 0
@@ -294,7 +321,8 @@ def parse_multipart_upload(rfile, content_type, content_length, download_dir,
         dest = dest_dir / safe_name
 
     try:
-        digest, written = _copy_file(reader, out, end_marker, on_progress)
+        digest, written, overflow = _copy_file(
+            reader, out, end_marker, on_progress, max_bytes=max_bytes)
     except BaseException:
         _close_quiet(out)
         # A slice keeps whatever landed: the retry re-truncates to its
@@ -314,6 +342,15 @@ def parse_multipart_upload(rfile, content_type, content_length, download_dir,
         if staging is None:
             _remove_quiet(dest)
         raise DiskError(f"Disk write error: {_os_reason(e)}") from e
+
+    if overflow:
+        if staging is None:
+            _remove_quiet(dest)
+        try:
+            committed = dest.stat().st_size
+        except OSError:
+            committed = written + offset
+        return safe_name, "file exceeds total", None, committed
 
     if digest is None:
         if staging is None:

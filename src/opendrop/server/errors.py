@@ -101,6 +101,11 @@ class ScreenUnavailableError(OpenDropError):
     message = "Screen capture unavailable"
 
 
+class DeviceLimitError(OpenDropError):
+    status = 409
+    message = "Device limit reached"
+
+
 # The message on the exception is always canonical English; translate at
 # the edge so logs and tracebacks stay in one language.
 def format_error_response(exc: Exception, lang: str = "en") -> dict:

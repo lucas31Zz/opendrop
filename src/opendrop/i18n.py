@@ -25,6 +25,7 @@ _TEXT_FR: dict[str, str] = {
     "Missing session token": "Token manquant",
     "Invalid session code": "Code de session invalide",
     "Invalid device token": "Jeton d'appareil invalide",
+    "Device limit reached": "Limite d'appareils atteinte",
     "Origin not allowed": "Origine non autorisee",
     # Remote phone access
     "Invalid remote access code": "Code d'acces distant invalide",

@@ -47,7 +47,7 @@ from opendrop.server.errors import (
     FileDeletedError, DownloadError, DiskError,
     RemoteCodeInvalidError, RemoteSessionError, RemoteDestinationError,
     RemoteTooManyDestinationsError, ScreenNotFoundError,
-    ScreenUnavailableError,
+    ScreenUnavailableError, DeviceLimitError,
     format_error_response, log_error,
 )
 
@@ -218,11 +218,12 @@ transfer_lock = threading.Lock()
 # rename the staging file is gone, so a retry of the last slice (its 200
 # lost in flight) would otherwise answer 409 "size 0" and make the client
 # restart a multi-gigabyte send from zero - paying twice and dropping a
-# duplicate file next to the first one. Bounded by age and count; a miss
-# simply falls back to the 409 resync, so this only removes a double
-# cost, it never carries correctness on its own.
-COMPLETED_TTL = 300.0
-COMPLETED_MAX = 64
+# duplicate file next to the first one. Kept for the whole staging
+# lifetime (12 h), bounded by count; a miss simply falls back to the 409
+# resync, so this only removes a double cost, it never carries
+# correctness on its own.
+COMPLETED_TTL = 12 * 60 * 60.0
+COMPLETED_MAX = 1024
 completed_uploads = {}    # upload_id -> (filename, size, sha256, monotonic ts)
 
 
@@ -259,6 +260,41 @@ def _log_received(safe_name: str, file_size: int, dest: Path) -> None:
         name_ascii = safe_name.encode("ascii", errors="replace").decode("ascii")
         dest_ascii = str(dest).encode("ascii", errors="replace").decode("ascii")
         print(f"[OpenDrop] File received: {name_ascii} ({file_size} bytes) -> {dest_ascii}", flush=True)
+
+
+def _is_trusted_proxy_peer(peer: str) -> bool:
+    """True when the TCP peer is a local (loopback) reverse proxy.
+
+    X-Forwarded-For is only honored when trust_proxy is enabled AND the
+    connection itself comes from loopback (including IPv4-mapped IPv6):
+    accepting the header from an arbitrary LAN peer would let every client
+    pick its own rate-limit bucket and registry key.
+    """
+    if not isinstance(peer, str) or not peer:
+        return False
+    try:
+        addr = ipaddress.ip_address(peer)
+        if addr.is_loopback:
+            return True
+        mapped = getattr(addr, "ipv4_mapped", None)
+        return bool(mapped is not None and mapped.is_loopback)
+    except ValueError:
+        return False
+
+
+def _parse_forwarded_ip(value: str | None) -> str | None:
+    """Rightmost X-Forwarded-For entry (the one the trusted proxy added).
+
+    Must be a real IP literal: arbitrary strings would become
+    registry/tombstone keys and bypass the per-IP rate-limit buckets.
+    """
+    if not value:
+        return None
+    last = value.rsplit(",", 1)[-1].strip()
+    try:
+        return str(ipaddress.ip_address(last))
+    except ValueError:
+        return None
 
 
 MAX_QUERY_INT_DIGITS = 18
@@ -509,18 +545,19 @@ class OpenDropHandler(BaseHTTPRequestHandler):
 
     def _get_client_ip(self) -> str:
         # X-Forwarded-For is only honored behind a trusted proxy
-        # (trust_proxy). Otherwise any LAN client could invent IPs and
-        # bypass the rate limiting. The forwarded value must be a real IP
-        # literal: arbitrary strings would become registry/tombstone keys.
-        if getattr(self.server, "trust_proxy", False):
-            forwarded = self.headers.get("X-Forwarded-For")
+        # (trust_proxy) AND when the TCP connection itself comes from that
+        # local proxy (loopback / this host's address). Otherwise any LAN
+        # client could invent IPs and bypass the rate limiting. The
+        # forwarded value must be a real IP literal: arbitrary strings
+        # would become registry/tombstone keys.
+        peer = self.client_address[0]
+        if getattr(self.server, "trust_proxy", False) and \
+                _is_trusted_proxy_peer(peer):
+            forwarded = _parse_forwarded_ip(
+                self.headers.get("X-Forwarded-For"))
             if forwarded:
-                last = forwarded.rsplit(",", 1)[-1].strip()
-                try:
-                    return str(ipaddress.ip_address(last))
-                except ValueError:
-                    pass
-        return self.client_address[0]
+                return forwarded
+        return peer
 
     def _check_origin(self) -> None:
         origin = self.headers.get("Origin")
@@ -567,10 +604,12 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                 return False
         # ua/did passed explicitly: register() with the defaults would
         # wipe them on an existing record. It only writes devices.json
-        # when something actually changed.
-        self._devices.register(ip,
-                               ua=self.headers.get("User-Agent", ""),
-                               did=did)
+        # when something actually changed. A full registry refuses the
+        # heal instead of silently evicting another paired device.
+        if not self._devices.register(ip,
+                                      ua=self.headers.get("User-Agent", ""),
+                                      did=did):
+            return False
         if not was_registered:
             print(f"[OpenDrop] Device healed: {ip}", flush=True)
         return True
@@ -970,7 +1009,7 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         # already proved it holds that exact token. A guest session token
         # arriving from the same IP must not receive the long-lived secret.
         extras = {
-            "pairing": time.time() < getattr(self.server, "pairing_until", 0.0),
+            "pairing": self._pairing_open(),
         }
         if (method in ("main", "device") and self._devices
                 and self._devices.is_registered(ip)):
@@ -998,6 +1037,10 @@ class OpenDropHandler(BaseHTTPRequestHandler):
             data["share_info"] = bool(rec.get("share_info"))
         self._send_json(data)
 
+    def _pairing_open(self) -> bool:
+        # Monotonic deadline: a clock adjustment cannot extend the window.
+        return time.monotonic() < getattr(self.server, "pairing_until", 0.0)
+
     def _route_device_pair(self, query: dict, ip: str) -> None:
         # Pairing is brute-forced like a session code: limiter_session
         # raises RateLimitError (429) on denial, never caught here.
@@ -1011,22 +1054,34 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         # pairing window open (POST /api/device/pairing, main token only).
         # The long-lived device token alone is not consent to register a
         # device, and in particular cannot clear a Disconnect tombstone.
-        if time.time() >= getattr(self.server, "pairing_until", 0.0):
-            print(f"[OpenDrop] Rejected device pairing: no pairing window ({ip})",
-                  flush=True)
-            raise TokenInvalidError("Pairing window closed")
+        # The window is single-use: a successful pair consumes it (the
+        # desktop's next poll reopens it if it is still showing the QR).
+        # A refused registration (full registry) leaves the window open so
+        # the user can free a slot and retry, and never clears a tombstone.
+        lock = getattr(self.server, "pairing_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self.server.pairing_lock = lock
         share_info = query.get("share_info", ["0"])[0] == "1"
-        # Inside an explicit pairing window the user is pairing this device
-        # again on purpose: clear any tombstone this ip/identity left behind
-        # at a previous Disconnect.
         did = query.get("did", [""])[0]
-        self._devices.unrevoke(ip, did)
-        # ua/did passed explicitly: register() with the defaults would
-        # wipe them on an existing record.
-        self._devices.register(ip,
-                               ua=self.headers.get("User-Agent", ""),
-                               did=did,
-                               share_info=share_info)
+        with lock:
+            if not self._pairing_open():
+                print(f"[OpenDrop] Rejected device pairing: no pairing window ({ip})",
+                      flush=True)
+                raise TokenInvalidError("Pairing window closed")
+            # ua/did passed explicitly: register() with the defaults would
+            # wipe them on an existing record. The tombstone is cleared only
+            # after registration actually succeeded (capacity included).
+            accepted = self._devices.register(
+                ip, ua=self.headers.get("User-Agent", ""), did=did,
+                share_info=share_info)
+            if not accepted:
+                raise DeviceLimitError()
+            self.server.pairing_until = 0.0
+            # Inside an explicit pairing window the user is pairing this
+            # device again on purpose: clear any tombstone this ip/identity
+            # left behind at a previous Disconnect.
+            self._devices.unrevoke(ip, did)
         print(f"[OpenDrop] Device paired: {ip}", flush=True)
         # A fresh session token, not the QR/main one: the paired page is
         # limited to the routes a device needs.
@@ -1051,7 +1106,7 @@ class OpenDropHandler(BaseHTTPRequestHandler):
         self._require_main_token(query)
         self._send_json({
             "device_token": self._devices.token if self._devices else None,
-            "pairing": time.time() < getattr(self.server, "pairing_until", 0.0),
+            "pairing": self._pairing_open(),
             "devices": self._devices.list_devices() if self._devices else [],
         })
 
@@ -1101,9 +1156,9 @@ class OpenDropHandler(BaseHTTPRequestHandler):
 
     def _route_device_pairing(self, query: dict, ip: str) -> None:
         self._require_main_token(query)
-        # time.time(), not time.monotonic(): _route_quota compares this
-        # deadline against time.time().
-        self.server.pairing_until = time.time() + 60
+        # Monotonic deadline, same clock as _pairing_open(): a wall-clock
+        # jump can neither extend nor shorten the 60 s window.
+        self.server.pairing_until = time.monotonic() + 60
         self._send_json({"success": True, "expires_in": 60})
 
     def _route_settings(self, query: dict, ip: str) -> None:
@@ -1521,7 +1576,7 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                 try:
                     _name, error, _digest, committed = parse_multipart_upload(
                         self.rfile, content_type, content_length, str(store.root),
-                        staging=(staging_path, offset),
+                        staging=(staging_path, offset, rec_total),
                     )
                 except TimeoutError as e:
                     log_error(e, "remote upload")
@@ -1555,11 +1610,16 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                     return
                 # Any other parse failure aborts this send: release the
                 # quota hold and remove the staging file so a malformed
-                # slice cannot park staging for hours.
+                # slice (or one trying to overshoot the announced total)
+                # cannot park staging for hours.
                 try:
                     store.drop(upload_id, owner)
                 except UploadAccessError:
                     pass
+                if error == "file exceeds total":
+                    self._send_json({"success": False, "size": committed},
+                                    status=409)
+                    return
                 if "unsafe" in error:
                     raise FilenameUnsafeError(error)
                 raise MultipartParseError(error)
@@ -1579,6 +1639,13 @@ class OpenDropHandler(BaseHTTPRequestHandler):
                 self._send_json({"success": True, "size": committed})
                 return
             if committed != rec_total:
+                # A final slice that does not complete the announced size
+                # ends this send: do not keep its staging file or hold
+                # the quota reservation for up to 12 h.
+                try:
+                    store.drop(upload_id, owner)
+                except UploadAccessError:
+                    pass
                 self._send_json({"success": False, "size": committed}, status=409)
                 return
             try:
@@ -2131,6 +2198,7 @@ def create_server(ip: str, port: int, token: str, download_dir: str, share_dir: 
     server.version = version
     server.started_at = time.monotonic()
     server.pairing_until = 0.0
+    server.pairing_lock = threading.Lock()
     server.trust_proxy = trust_proxy
     server.scheme = SCHEME
     server.language = language

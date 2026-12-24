@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file.
 Format adapted from [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 Versioning: [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [1.2.1] - 2026-12-24
+
+### Security
+
+- **Post-1.2.0 hardening follow-up**:
+  - `trust_proxy` now honors `X-Forwarded-For` only when the TCP peer is
+    loopback (including IPv4-mapped IPv6), and only takes the rightmost
+    valid IP literal. A LAN client can no longer spoof the header to pick
+    its rate-limit bucket or registry key.
+  - The device registry (max 64 records) refuses a new device at capacity
+    with HTTP 409 `Device limit reached` (French translation included)
+    instead of silently evicting an existing paired device. A known `did`
+    still deduplicates its old record before the capacity check, and a
+    tombstone is only cleared after registration succeeds.
+  - The pairing window uses a monotonic deadline and is checked/consumed
+    atomically under a lock. A refused registration leaves the window open
+    and clears no tombstone; a successful pair consumes it (the desktop's
+    next poll reopens it while the Devices tab/QR is displayed).
+  - Remote upload staging is capped at the announced total: an overflowing
+    body or an incomplete final slice is refused with 409 and drops its
+    staging file and quota reservation immediately instead of parking it
+    for up to 12 h. A multi-destination finalize that fails part-way rolls
+    back the copies already written. Completed-upload idempotence results
+    are kept for the 12 h staging lifetime (bounded to 1024 entries) in
+    both the remote store and the legacy chunked-upload cache.
+  - Desktop Rust dependencies updated within compatible ranges (Tauri
+    2.12.4 -> 2.13.1, tao 0.37.1 -> 0.38.0, wry 0.57.0 -> 0.58.2, glib
+    0.18.5 -> 0.22.11, gtk 0.18.2 -> 0.19.0, serde 1.0.229 -> 1.0.230,
+    tokio 1.54.0 -> 1.55.0, cookie 0.18.2 -> 0.18.4, url 2.5.8 -> 2.5.9,
+    plus regenerated Tauri schemas). `cargo audit`: 0 vulnerabilities;
+    only three unmaintained advisories remain on the Linux-only `zbus`
+    chain (`zbus_names`, `zvariant`, `zvariant_derive`), with no compatible
+    fixed release yet. Pillow 13.0.0's `ImageMath` advisory
+    (CVE-2026-137940) remains unfixed upstream but is unreachable here
+    (OpenDrop uses only `Image`, `ImageDraw`, `ImageGrab`).
+
+### Tests
+
+- Regression tests added for XFF peer validation, registry capacity
+  refusal/heal, single-use monotonic pairing, bounded staging and quota
+  release on incomplete/overflowing slices, multi-destination rollback and
+  12 h idempotence cache retention/expiry. Full Python suite passes
+  (841 checks across twelve suites; 853 with `test_beta --large`).
+
 ## [1.2.0] - 2026-12-23
 
 ### Security

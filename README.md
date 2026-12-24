@@ -433,7 +433,7 @@ folders, though, stay in `~/Downloads/OpenDrop`).
 | `session_expires_in` | `3600` | token lifetime, in seconds |
 | `global_quota_bytes` | `0` | total receive-folder quota, in bytes |
 | `generate_new_token` | `false` | new token on every launch |
-| `trust_proxy` | `false` | trust `X-Forwarded-For` (known proxies only) |
+| `trust_proxy` | `false` | trust `X-Forwarded-For` from a loopback reverse proxy only (ignored from any other peer) |
 | `language` | `en` | interface language: server messages, web UI and desktop app (`en` or `fr`) |
 | `theme` | `dark` | desktop and web appearance (`light` or `dark`) |
 | `remote_destinations` | `[]` | destination folders offered to the phone's Remote tab (empty = receive folder; at most 10 per send) |

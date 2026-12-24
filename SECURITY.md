@@ -44,6 +44,17 @@ Install and getting started: see [README.md](README.md).
   device token; a session token obtained from the backup code cannot read
   the device token or change settings. `/qr` and `/api/devices` require
   the main token only
+- **Pairing window is explicit, single-use and monotonic**: `POST
+  /api/device/pair` is accepted only while the main-token-only
+  `POST /api/device/pairing` window is open. The 60 s deadline uses
+  `time.monotonic()` (a wall-clock change can neither extend nor shorten
+  it), and a successful pair checks and consumes the window atomically
+  under a lock. A refused pairing (e.g. the registry is full) leaves the
+  window open without clearing any tombstone. The device registry holds
+  at most 64 records: a new device is refused with HTTP 409 `Device limit
+  reached` (translated in French) instead of silently evicting an existing
+  paired device; a known `did` moving to a new IP still deduplicates its
+  old record first and keeps working at capacity
 - Every route marked "token required" in the section 5 table is enforced
   server-side; a missing or expired token gives 403
 - **Remote access has its own 8-character access code** (`ABCD-EFGH`,
@@ -88,7 +99,15 @@ Install and getting started: see [README.md](README.md).
   The file goes through the same filename sanitization and is staged in a
   per-server temporary folder outside every destination; it is copied
   into each selected folder with its own uniquified name when the last
-  slice arrives, and staging is removed on finish/cancel/stop
+  slice arrives, and staging is removed on finish/cancel/stop. Staging
+  writes are capped at the announced total (a body that overflows it is
+  refused 409 without writing past it), and an incomplete final slice
+  drops staging and releases its quota hold immediately instead of
+  parking it for up to 12 h. A multi-destination finalize that fails
+  part-way removes the copies already written in earlier folders, so the
+  send lands in every selected folder or none; completed-upload
+  idempotence results are cached for the 12 h staging lifetime, bounded
+  to 1024 entries (also in the legacy chunked-upload path)
 - Screenshots and live frames stay in memory (Windows captures a PNG into
   a PowerShell MemoryStream, live frames are GDI/Pillow JPEG in RAM);
   other platforms capture to a temporary file removed in `finally`.
@@ -120,7 +139,9 @@ Install and getting started: see [README.md](README.md).
   the announced total against the quota at offset 0, reserve the body
   against the quota before reading it, reject any slice that would push
   staging past its announced total, and reserve every destination copy
-  at finalize
+  at finalize. Any slice that overflows the announced total, or a final
+  slice whose committed size is incomplete, drops staging and releases
+  the reservation right away
 - No fixed size limit: the optional global quota (507) is the only
   size-based refusal, and the rate limits above still apply. The request
   body is strictly bounded by Content-Length: lying about the length
@@ -129,8 +150,10 @@ Install and getting started: see [README.md](README.md).
 - Uploads are read and written as a stream (64 KB chunks): a 10 GB file is
   never loaded into memory all at once
 - The client IP is always the one on the TCP connection; X-Forwarded-For is
-  only honored when "trust_proxy" is enabled in config.json (trusted proxy),
-  otherwise it would be trivial to spoof to dodge rate limiting
+  only honored when "trust_proxy" is enabled in config.json AND the TCP
+  peer is loopback (including IPv4-mapped IPv6), using only the rightmost
+  valid IP literal. A LAN peer cannot spoof the header to dodge rate
+  limiting or forge registry/tombstone keys
 
 ### 4. Information leaks
 
@@ -530,20 +553,36 @@ Python 3.12, no external framework):
 
 | Command | What it proves | Result |
 |---|---|---|
-| `python -m tests.test_security` | tokens, paths, origin, incomplete body, write failure, the per-request cap being gone, logs with no secrets, desktop path/URL/config validation, CSP | 50/50 |
+| `python -m tests.test_security` | tokens, paths, origin, incomplete body, write failure, the per-request cap being gone, logs with no secrets, desktop path/URL/config validation, CSP | 61/61 |
 | `python -m tests.test_routes` | route truth table (section 5) | 50/50 |
 | `python -m tests.test_paths` | no absolute path in any response (section 6) | 41/41 |
 | `python -m tests.test_quota` | global quota, simultaneous reservations, exact fill, 507 | 40/40 |
 | `python -m tests.test_sessions` | sessions, expiration, session code, rotation through `opendrop.main`, atomic state write | 39/39 |
 | `python -m tests.test_tls` | local CA + signed leaf (issuer, BasicConstraints), `/ca.crt` download, key/cert, EKU, renewal, CA stability, forced HTTPS | 29/29 |
 | `python -m tests.test_server` | general routes, port already in use, TIME_WAIT probe, fast startup, upload idle window, chunked-upload staging (append rules, 409 resync, uniquify-at-rename, cancel, query-name-wins, traversal containment, idempotent final retry), connection cap | 42/42 |
-| `python -m tests.test_beta` (+ `--large`) | full run-through, file batches, traversal attempts | 62/62 and 74/74 |
-| `python -m tests.test_devices` | device pairing: device-token authentication, pairing quotas, dissociate vs reset, revocation tombstones, atomic private registry | 84/84 |
+| `python -m tests.test_beta` (+ `--large`) | full run-through, file batches, traversal attempts | 63/63 and 75/75 |
+| `python -m tests.test_devices` | device pairing: device-token authentication, pairing quotas, `trust_proxy` loopback peer check, monotonic single-use pairing window, registry capacity refusal (409) without eviction, dedupe/heal at capacity, dissociate vs reset, revocation tombstones, atomic private registry | 127/127 |
 | `python -m tests.test_zip_web` | browser zip engine: streaming ZIP64, progress/cancel, ZipCrypto round-trip verified by Python's `zipfile` | 47/47 |
 | `python -m tests.test_e2e` | multi-browser UI flows against the real HTTPS server: uploads (single- and two-slice), cancel, Range resume, the `beforeunload` guard, the PWA service worker, the trust guides, the `#pair=` pairing overlay vs a desktop Disconnect | 22/22 |
-| `python -m tests.test_remote` | remote code/session isolation, destination ids and 10-folder cap, staged multi-destination uploads, quota enforcement, screenshots in memory, live stream + HQ profile, rate limits, log redaction, atomic private state | 243/243 |
+| `python -m tests.test_remote` | remote code/session isolation, destination ids and 10-folder cap, staged multi-destination uploads with rollback, bounded staging past the announced total, incomplete-final-slice staging/quota drop, 12 h idempotence cache, quota enforcement, screenshots in memory, live stream + HQ profile, rate limits, log redaction, atomic private state | 280/280 |
 
-Twelve suites, 749 checks in total (large-file `test_beta` included: 761).
+Twelve suites, 841 checks in total (large-file `test_beta` included: 853).
+
+### Dependency audit limits
+
+- `cargo audit` (0.23.0) reports **0 known vulnerabilities** in
+  `desktop/src-tauri/Cargo.lock`. The compatible lock-file update (Tauri
+  2.13.1, tao 0.38.0, wry 0.58.2, glib 0.22.11, gtk 0.19.0, serde
+  1.0.230, async-executor 1.14.1, tokio 1.55.0, cookie 0.18.4, url 2.5.9)
+  cleared the earlier unmaintained/unsound/yanked warnings. Three
+  unmaintained advisories remain on the Linux-only D-Bus dependency chain
+  (`zbus_names 4.3.5`, `zvariant 5.15.1`, `zvariant_derive 5.15.1`);
+  no compatible fixed release is available yet.
+- Pillow 13.0.0 is the newest release and the upstream `ImageMath`
+  advisory (CVE-2026-137940) has no fix yet. OpenDrop imports only
+  `Image`, `ImageDraw` and `ImageGrab` (no `ImageMath` code path), so the
+  advisory is not reachable from this codebase, but it remains listed by
+  `pip-audit` until upstream ships a fix.
 
 ---
 

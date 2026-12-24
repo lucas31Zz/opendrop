@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from unittest import mock
 
 from tests.conftest import (TestResult, _start_server, urlopen, _url,
@@ -11,8 +12,11 @@ from tests.conftest import (TestResult, _start_server, urlopen, _url,
 from opendrop.security.devices import (MAX_DEVICES, MAX_DID_LEN,
                                        MAX_REVOKED, MAX_UA_LEN,
                                        DeviceRegistry, parse_user_agent)
+from opendrop.server.errors import DeviceLimitError, format_error_response
 from opendrop.server.rate_limit import limiter_session
-from opendrop.server.server import _redact_secrets
+from opendrop.server.server import (OpenDropHandler, _redact_secrets,
+                                    _is_trusted_proxy_peer,
+                                    _parse_forwarded_ip)
 
 r = TestResult()
 
@@ -130,6 +134,16 @@ def test_registry_core():
         bounded.register(f"10.1.1.{i}", did=f"did-{i}")
     r.check("register caps the live device count", len(bounded.list_devices())
             == MAX_DEVICES, len(bounded.list_devices()))
+    r.check("register refuses a new device at capacity (no eviction)",
+            bounded.register("10.1.9.9", did="over-cap") is False
+            and not bounded.is_registered("10.1.9.9")
+            and bounded.is_registered("10.1.1.0")
+            and len(bounded.list_devices()) == MAX_DEVICES)
+    r.check("known did still moves at capacity (dedupe frees the slot)",
+            bounded.register("10.9.9.9", did="did-0") is True
+            and not bounded.is_registered("10.1.1.0")
+            and bounded.is_registered("10.9.9.9")
+            and len(bounded.list_devices()) == MAX_DEVICES)
     for i in range(MAX_REVOKED + 10):
         bounded.revoke(f"10.2.1.{i}", f"rev-{i}")
     r.check("revoke caps/dedupes tombstones", len(bounded._revoked)
@@ -349,6 +363,10 @@ def test_desktop_endpoints():
         server.devices.register("127.0.0.1", did="D1")
         status, _, body = _post(port, "/api/device/pairing?token=" + token)
         r.check("POST /api/device/pairing = 200", status == 200, json.loads(body))
+        r.check("pairing deadline uses the monotonic clock",
+                abs(server.pairing_until - (time.monotonic() + 60)) <= 2
+                and abs(server.pairing_until - time.time()) > 60,
+                server.pairing_until)
         status, _, body = _get(port, "/api/quota?token=" + guest)
         r.check("quota reports pairing window open", json.loads(body).get("pairing") is True)
         server.pairing_until = 0
@@ -488,6 +506,86 @@ def test_device_heal_bounds():
         server.shutdown(); server.server_close()
 
 
+def test_proxy_helpers():
+    print("--- trust_proxy peer / X-Forwarded-For helpers ---\n")
+    r.check("loopback IPv4 peer is trusted for XFF",
+            _is_trusted_proxy_peer("127.0.0.1") is True
+            and _is_trusted_proxy_peer("127.0.0.2") is True)
+    r.check("loopback IPv6 and IPv4-mapped peers are trusted",
+            _is_trusted_proxy_peer("::1") is True
+            and _is_trusted_proxy_peer("::ffff:127.0.0.1") is True)
+    r.check("LAN peers are never trusted for XFF",
+            not _is_trusted_proxy_peer("192.168.1.50")
+            and not _is_trusted_proxy_peer("10.0.0.2")
+            and not _is_trusted_proxy_peer("2001:db8::1")
+            and not _is_trusted_proxy_peer("") and not _is_trusted_proxy_peer("bad"))
+    r.check("XFF parsing takes the rightmost valid IP literal",
+            _parse_forwarded_ip("198.51.100.1, 203.0.113.7") == "203.0.113.7"
+            and _parse_forwarded_ip(" 203.0.113.7 ") == "203.0.113.7"
+            and _parse_forwarded_ip("203.0.113.7, not-an-ip") is None
+            and _parse_forwarded_ip("") is None)
+
+    fake = mock.Mock()
+    fake.server = mock.Mock(trust_proxy=True)
+    fake.client_address = ("192.168.1.50", 5555)
+    fake.headers = {"X-Forwarded-For": "203.0.113.7"}
+    r.check("XFF ignored from a non-loopback TCP peer",
+            OpenDropHandler._get_client_ip(fake) == "192.168.1.50")
+    fake.client_address = ("127.0.0.1", 5555)
+    r.check("XFF honored from a loopback proxy peer",
+            OpenDropHandler._get_client_ip(fake) == "203.0.113.7")
+    fake.server.trust_proxy = False
+    r.check("XFF ignored when trust_proxy is off",
+            OpenDropHandler._get_client_ip(fake) == "127.0.0.1")
+
+
+def test_device_limit():
+    print("--- Device registry limit / pairing refusal ---\n")
+    limiter_session.reset()
+    server, port, token = _start_server()
+    try:
+        for i in range(MAX_DEVICES):
+            server.devices.register(f"10.5.{i // 250}.{i % 250 + 1}",
+                                    did=f"FULL-{i}")
+        r.check("registry filled to MAX_DEVICES",
+                len(server.devices.list_devices()) == MAX_DEVICES)
+        status, _, _ = _post(port, "/api/device/pairing?token=" + token)
+        r.check("pairing window opened before capacity test", status == 200, status)
+        status, _, body = _post(port, "/api/device/pair?device="
+                                + server.devices.token
+                                + "&did=NEWDID&share_info=1")
+        data = json.loads(body)
+        r.check("pair on full registry = 409 Device limit reached",
+                status == 409 and data.get("error") == "Device limit reached",
+                (status, data))
+        r.check("full-registry refusal registers nothing and evicts nobody",
+                not server.devices.is_registered("127.0.0.1")
+                and len(server.devices.list_devices()) == MAX_DEVICES)
+        r.check("device limit error is translated in French",
+                format_error_response(DeviceLimitError(), "fr").get("error")
+                == "Limite d'appareils atteinte",
+                format_error_response(DeviceLimitError(), "fr"))
+        # The refused attempt kept the pairing window open: free a slot and
+        # retry without reopening it.
+        victim = server.devices.list_devices()[0]["ip"]
+        status, _, _ = _post(port, "/api/device/dissociate?token=" + token
+                             + "&ip=" + victim)
+        r.check("dissociate frees a slot", status == 200, status)
+        status, _, body = _post(port, "/api/device/pair?device="
+                                + server.devices.token
+                                + "&did=NEWDID&share_info=1")
+        r.check("retry in the same window succeeds after freeing a slot",
+                status == 200 and server.devices.is_registered("127.0.0.1"),
+                (status, body[:200]))
+        status, _, _ = _post(port, "/api/device/pair?device="
+                             + server.devices.token + "&did=SECOND")
+        r.check("successful pair consumes the single-use window",
+                status == 403, status)
+    finally:
+        limiter_session.reset()
+        server.shutdown(); server.server_close()
+
+
 def test_reset(r):
     server, port, token = _start_server(session_code="ABC234")
     try:
@@ -581,10 +679,12 @@ def test_settings():
 
 def test_devices():
     test_registry_core()
+    test_proxy_helpers()
     test_auth_heal()
     test_pair_status_prefs()
     test_desktop_endpoints()
     test_device_heal_bounds()
+    test_device_limit()
     test_reset(r)
     test_settings()
     return r.summary()

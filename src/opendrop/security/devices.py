@@ -209,13 +209,19 @@ class DeviceRegistry:
         return out
 
     def register(self, ip: str, ua: str = "", did: str = "",
-                 share_info: bool | None = None) -> None:
+                 share_info: bool | None = None) -> bool:
         """Add or update the record for `ip`, then persist only if changed.
 
         A record holding the same non-empty `did` at another IP is
         removed first (a device keeps its identity when its IP changes).
         On update, `share_info=None` keeps the existing value; a new
         record gets False. `added_at` is set on create and kept on update.
+
+        Returns False (without mutating anything) when a NEW device would
+        exceed MAX_DEVICES: an existing paired device is never silently
+        evicted by a registration. Freeing a slot (Disconnect or Reset)
+        or moving a known `did` (which removes its old record first) still
+        works at capacity.
         """
         ua = _clean_ua(ua)
         did = _clean_did(did)
@@ -229,11 +235,10 @@ class DeviceRegistry:
             rec = self._devices.get(ip)
             if rec is None:
                 if len(self._devices) >= MAX_DEVICES:
-                    oldest = min(
-                        self._devices,
-                        key=lambda k: str(self._devices[k].get("added_at", "")),
-                    )
-                    del self._devices[oldest]
+                    # Do not evict a paired device to make room: the
+                    # desktop must Disconnect/Reset one first. The caller
+                    # turns False into a refusal before clearing tombstones.
+                    return False
                 self._devices[ip] = {
                     "ua": ua,
                     "did": did,
@@ -258,6 +263,7 @@ class DeviceRegistry:
             # devices.json on disk.
             if changed:
                 self._save_locked()
+            return True
 
     def set_share_info(self, ip: str, value: bool) -> bool:
         """Persist the user's share-info opt-in for `ip`.

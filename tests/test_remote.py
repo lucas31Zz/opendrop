@@ -426,6 +426,26 @@ def _upload_store_unit_tests():
                 and not storeq.staging_path(uq_fail).exists()
                 and storeq.completed_result(uq_fail, "owner-A") is None)
 
+        # A multi-destination finalize that fails part-way rolls back the
+        # copies it already wrote in earlier folders.
+        roll_a = Path(root) / "roll_a"
+        roll_a.mkdir()
+        roll_b = Path(root) / "roll_b_blocked"
+        roll_b.write_bytes(b"file")
+        uq_roll = "eeeeeeeeeeeeee04"
+        storeq.begin(uq_roll, "owner-A", total=1000, copies=2)
+        storeq.staging_path(uq_roll).write_bytes(b"r" * 1000)
+        try:
+            storeq.finish(uq_roll, "owner-A", "roll.bin", [roll_a, roll_b],
+                          1000, "h")
+            r.check("multi-destination failure raises DiskError", False)
+        except DiskError:
+            r.check("multi-destination failure raises DiskError", True)
+        r.check("failed multi-destination finish rolls back earlier copies",
+                list(roll_a.iterdir()) == [] and quota.usage() == 0
+                and not storeq.staging_path(uq_roll).exists(),
+                ([p.name for p in roll_a.iterdir()], quota.usage()))
+
         # Successful finish caches the result for the owning session only.
         uq_ok = "eeeeeeeeeeeeee03"
         dq1 = Path(root) / "dq1"
@@ -442,6 +462,17 @@ def _upload_store_unit_tests():
             r.check("cached result is owner-bound", False)
         except UploadAccessError:
             r.check("cached result is owner-bound", True)
+        # Idempotence must outlast a slow retry (old cache was 5 min).
+        entry = storeq._completed[uq_ok]
+        storeq._completed[uq_ok] = (entry[0], entry[1],
+                                    time.monotonic() - 301)
+        r.check("completion cache survives a retry 5 minutes later",
+                storeq.completed_result(uq_ok, "owner-A") == pres)
+        expired_ts = time.monotonic() - STAGING_MAX_AGE - 1
+        storeq._completed[uq_ok] = (entry[0], entry[1], expired_ts)
+        r.check("completion cache expires with the staging lifetime",
+                storeq.completed_result(uq_ok, "owner-A") is None
+                and uq_ok not in storeq._completed)
         storeq.cleanup()
     finally:
         shutil.rmtree(root, ignore_errors=True)
@@ -910,10 +941,11 @@ def _remote_upload_tests():
                 st == 200 and Path(dest_a, "mismatch.bin").read_bytes()
                 == full, (st, _json(body)))
 
-        # Total mismatch on the last slice: 409, not finalized, staging kept
-        # for a retry.
+        # Total mismatch on the last slice: 409, not finalized, and the
+        # send is dropped (no staging file parked for 12 h, quota released).
         uid_t = "4444444455555555"
         limiter_upload.reset()
+        quota_before_t = server.quota.usage()
         st, _, body = _remote_upload(port, rtoken, uid_t, "wrongtotal.bin",
                                      full, offset=0, total=len(full) + 3,
                                      last=1, dest="0")
@@ -921,8 +953,11 @@ def _remote_upload_tests():
         r.check("wrong total on last slice = 409, not copied",
                 st == 409 and res_t.get("size") == len(full)
                 and not Path(dest_a, "wrongtotal.bin").exists(), (st, res_t))
-        r.check("wrong-total staging stays for a retry",
-                server.remote_uploads.staging_path(uid_t).is_file())
+        r.check("wrong-total final slice drops staging and releases quota",
+                not server.remote_uploads.staging_path(uid_t).exists()
+                and server.quota.usage() == quota_before_t
+                and server.remote_uploads.completed_result(uid_t, rtoken) is None,
+                (server.quota.usage(), quota_before_t))
         server.remote_uploads.discard(uid_t)
 
         # Continuation without a staging file: 409 size 0.
@@ -1204,13 +1239,16 @@ def _remote_upload_quota_tests():
                 not list(server.remote_uploads.root.glob("*.part")))
 
         limiter_upload.reset()
+        quota_before_liar = server.quota.usage()
         st, _, body = _remote_upload(port, rtoken, "ababababccccccd1",
                                      "liar_total.bin", b"L" * 2000,
                                      offset=0, total=1, last=0, dest="0")
         r.check("remote slice past announced total refused (409)",
                 st == 409, (st, _json(body)))
-        r.check("over-total slice leaves no staging",
-                not list(server.remote_uploads.root.glob("*.part")))
+        r.check("over-total slice leaves no staging or quota hold",
+                not list(server.remote_uploads.root.glob("*.part"))
+                and server.quota.usage() == quota_before_liar,
+                (server.quota.usage(), quota_before_liar))
 
         # A malformed slice must release the quota hold and remove staging.
         _reset_limiters()

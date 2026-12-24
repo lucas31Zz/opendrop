@@ -72,7 +72,7 @@ def main():
                                global_quota_bytes=global_quota_bytes,
                                language=lang,
                                theme=theme,
-                               version="1.2.0")
+                               version="1.2.1")
     except PortInUseError as e:
         print(f"\n  {t('Error:', lang)} {e}", flush=True)
         print(f"  {t('An older server is probably still running: stop it,', lang)}",
@@ -82,7 +82,7 @@ def main():
     session_code = server.sessions.code
     save_session_state(token, session_code)
     print(flush=True)
-    print("  OpenDrop v1.2.0", flush=True)
+    print("  OpenDrop v1.2.1", flush=True)
     print(flush=True)
     print(f"  {t('Server:', lang):<18}{ip}:{port}", flush=True)
     print(f"  {t('Web interface:', lang):<18}{url_upload}", flush=True)

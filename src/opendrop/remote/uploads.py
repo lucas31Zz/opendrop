@@ -17,10 +17,12 @@ Security/accounting invariants:
   global quota at offset 0 and held until finalize/cancel/expiry; the
   per-slice body reservation is only the excess over that hold.
 - All work on one upload id is serialized; a completed upload caches its
-  result so a retried final slice answers the same JSON instead of
-  copying the file a second time.
-- Every failure path (quota refusal, oversized slice, finalize error)
-  releases the reservation and removes the staging file.
+  result for the whole staging lifetime so a retried final slice answers
+  the same JSON instead of copying the file a second time.
+- Every failure path (quota refusal, oversized slice, incomplete final
+  slice, finalize error) releases the reservation and removes the staging
+  file; a finalize that fails part-way rolls back the copies it already
+  wrote in the other destination folders.
 """
 import copy
 import shutil
@@ -39,9 +41,11 @@ MAX_DESTINATIONS = 10
 # legitimately hold a large upload open for a while).
 STAGING_MAX_AGE = 12 * 60 * 60
 
-# Idempotent final-slice retries: remember completed results briefly.
-COMPLETED_TTL = 300.0
-COMPLETED_MAX = 64
+# Idempotent final-slice retries: remember completed results for as long
+# as an active send can legitimately wait (STAGING_MAX_AGE), bounded in
+# count so memory cannot grow without limit.
+COMPLETED_TTL = float(STAGING_MAX_AGE)
+COMPLETED_MAX = 1024
 
 _LOCK_STRIPES = 64
 
@@ -271,34 +275,40 @@ class RemoteUploadStore:
         if not staging.is_file():
             raise DiskError("Cannot read the uploaded file")
         written: list[dict] = []
-        for dest_dir in dest_dirs:
-            try:
-                dest_dir.mkdir(parents=True, exist_ok=True)
-            except OSError as e:
-                raise DiskError("Cannot create the destination folder") from e
-            try:
-                with open(staging, "rb") as src:
-                    claim, final_name = open_dest_exclusive(dest_dir, safe_name)
-                    target = dest_dir / final_name
-                    try:
+        created: list[Path] = []
+        try:
+            for dest_dir in dest_dirs:
+                try:
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+                except OSError as e:
+                    raise DiskError("Cannot create the destination folder") from e
+                try:
+                    with open(staging, "rb") as src:
+                        claim, final_name = open_dest_exclusive(dest_dir, safe_name)
+                        target = dest_dir / final_name
+                        created.append(target)
                         with claim:
                             shutil.copyfileobj(src, claim, 1024 * 1024)
-                    except BaseException:
-                        try:
-                            target.unlink()
-                        except OSError:
-                            pass
-                        raise
-            except DiskError:
-                raise
-            except OSError as e:
-                raise DiskError("Cannot write the uploaded file") from e
-            try:
-                size = target.stat().st_size
-            except OSError:
-                size = 0
-            written.append({"name": final_name, "size": size,
-                            "folder": dest_dir.name or str(dest_dir)})
+                except DiskError:
+                    raise
+                except OSError as e:
+                    raise DiskError("Cannot write the uploaded file") from e
+                try:
+                    size = target.stat().st_size
+                except OSError:
+                    size = 0
+                written.append({"name": final_name, "size": size,
+                                "folder": dest_dir.name or str(dest_dir)})
+        except BaseException:
+            # A send either lands in every selected folder or nowhere:
+            # roll back the copies already claimed so a later failure
+            # never leaves a half-delivered file behind.
+            for target in reversed(created):
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+            raise
         return written
 
     def finalize(self, upload_id: str, safe_name: str,

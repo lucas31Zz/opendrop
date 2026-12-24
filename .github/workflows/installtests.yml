@@ -107,8 +107,9 @@ jobs:
           if (-not $ok) { Write-Host "::error::no byte-perfect v0.16.0 base setup after 3 attempts"; exit 1 }
           Write-Host "downloaded v0.16.0 base: byte-perfect ($want)"
 
-      # The base v0.16.0 installer is FROZEN: its offline wheels cover
-      # CPython 3.10-3.14, and its install-deps.ps1 picks the interpreter
+      # The base v0.16.0 installer is FROZEN: its legacy offline wheels
+      # cover CPython 3.10-3.14 (current OpenDrop releases require
+      # Python 3.11+), and its install-deps.ps1 picks the interpreter
       # as `py -3` (the NEWEST on the machine), then `python`. Runner
       # image win25-vs2026/20261021 shipped 3.15: the launcher picked it,
       # venv creation succeeded, and the offline pip then found no cp315
@@ -116,7 +117,7 @@ jobs:
       # 40773806613; the last green run, 2026-10-20, was on the previous
       # image). CI pins 3.12 above, so shadow `py`: the installer can
       # only ever see that one interpreter.
-      - name: Pin the Python the base installer may use (wheels cover 3.10-3.14)
+      - name: Pin the Python the base installer may use (legacy base wheels cover 3.10-3.14)
         shell: pwsh
         run: |
           $py = (Get-Command python).Source
